@@ -6,6 +6,7 @@ if ($env:PALSETTER_GUI) {
   try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
 }
 $ProgressPreference = 'SilentlyContinue'
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"     # 從 PowerShell 7 啟動時，避免載到它的模組（Expand-Archive 會壞掉）
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 function Fail([string]$Message) { Write-Host "!! $Message" -ForegroundColor Red; exit 1 }
