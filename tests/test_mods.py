@@ -75,15 +75,56 @@ class ModsTest(unittest.TestCase):
 
         package(c.root / "ByHand", "Hand")
         c.save(True, ["One", "Two"])
+        self.assertEqual(c.changed, set())
         self.assertTrue(all(m.folder.name.isdecimal() for m in c.installed()))
         self.assertIn("Hand", [m.package for m in c.installed()])
         one = next(m for m in c.installed() if m.package == "One")
         c.remove(one)
-        self.assertEqual(mods.Mods(self.server).active, ["Two"])
         self.assertFalse(one.folder.exists())
+        self.assertEqual(c.changed, {"One"})
         with zipfile.ZipFile(z, "w") as f:
             f.writestr("readme.txt", "x")
         self.assertEqual(c.add_zip(z), [])
+
+    def test_disabled_mods_are_cleaned_from_the_game(self):
+        """載入器只會安裝、不會移除（真伺服器實測），所以要由我們照安裝紀錄清掉。"""
+        c = mods.Mods(self.server)
+        game = self.server.root
+        outside = self.tmp / "keep.txt"
+        outside.write_text("x")
+
+        def install(name: str, *extra: str) -> Path:
+            """模擬載入器裝好一個模組。"""
+            pak = game / "Pal" / "Content" / "Paks" / "~WorkshopMods" / name / f"{name}.pak"
+            for f in (pak, game / "Mods" / "ManagedMods" / name / "Info.json"):
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text("x")
+            (game / "Mods" / "ManagedMods" / name / "InstallManifest.json").write_text(json.dumps({"Files": [
+                f"Pal/Content/Paks/~WorkshopMods/{name}/{name}.pak", f"Mods/ManagedMods/{name}/Info.json", *extra]}))
+            return pak
+
+        (game / "Pal" / "Content" / "Paks").mkdir(parents=True)
+        (game / "Pal" / "Content" / "Paks" / "Pal-WindowsServer.pak").write_text("game")
+        a, b = install("A", "../../keep.txt", str(outside)), install("B")
+        (b.parent / "config.json").write_text("自己產生的設定")
+        c.save(True, ["A", "B"])
+        self.assertTrue(a.is_file() and b.is_file())
+        c.save(True, ["B"])
+        self.assertFalse(a.parent.exists())
+        self.assertFalse((game / "Mods" / "ManagedMods" / "A").exists())
+        self.assertTrue(b.is_file() and outside.is_file())  # 伺服器資料夾外面的檔案絕對不碰
+        c.save(False, ["B"])
+        self.assertEqual([p.name for p in b.parent.iterdir()], ["config.json"])
+        self.assertTrue((game / "Pal" / "Content" / "Paks" / "Pal-WindowsServer.pak").is_file())
+        b = install("B")
+        c.changed.add("B")  # 換成新版：清掉舊的，讓載入器重新安裝
+        self.assertEqual(c.save(True, ["B"]), [])
+        self.assertFalse(b.exists())
+        b = install("B")
+        manifest = game / "Mods" / "ManagedMods" / "B" / "InstallManifest.json"
+        manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "Backups": ["x"]}))
+        self.assertEqual(c.save(True, []), ["B"])
+        self.assertTrue(b.is_file())
 
     def test_window(self):
         src = package(self.tmp / "src", "One", needs=("Two",))

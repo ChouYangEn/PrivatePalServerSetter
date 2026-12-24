@@ -3,7 +3,8 @@
 官方格式：每個模組是一個有 Info.json 的資料夾，放在 server\\Mods\\Workshop 底下。
 資料夾名稱一定要是數字（Steam 工作坊編號），其他名稱會被載入器直接忽略（文件沒寫，實測如此，見 tests/e2e.py）；
 要啟用哪些寫在 server\\Mods\\PalModSettings.ini（用 Info.json 裡的 PackageName，不是資料夾名稱）。
-載入器在開服時才讀取。說明：https://github.com/pocketpairjp/PalworldModUploader/tree/main/docs
+載入器在開服時把啟用的模組複製進遊戲，並在 Mods\\ManagedMods\\<PackageName>\\InstallManifest.json 記下複製了哪些檔案；
+但它不會移除停用的模組，所以這裡照那份紀錄清掉。說明：https://github.com/pocketpairjp/PalworldModUploader/tree/main/docs
 """
 from __future__ import annotations
 
@@ -61,7 +62,9 @@ def folder_name(m: Mod) -> str:
 
 class Mods:
     def __init__(self, server: core.Server) -> None:
+        self.game = server.root
         self.ini = server.root / "Mods" / "PalModSettings.ini"
+        self.changed: set[str] = set()  # 這次換過新版或移除的模組，儲存時要清掉舊的
         self.enabled = False
         self.active: list[str] = []
         self.root = self.default_root = server.root / "Mods" / "Workshop"
@@ -79,11 +82,22 @@ class Mods:
                 self.extra.append(line.strip())
 
     def installed(self) -> list[Mod]:
-        return sorted(find_mods(self.root, 1), key=lambda m: m.name.lower())
+        """放在 Workshop 底下第一層的模組（載入器也只看這一層）。"""
+        try:
+            found = [m for p in self.root.iterdir() if p.is_dir() and (m := read_mod(p))]
+        except OSError:
+            return []
+        return sorted(found, key=lambda m: m.name.lower())
 
-    def save(self, enabled: bool, active: list[str]) -> None:
-        """寫入設定；下次開服生效。"""
+    def save(self, enabled: bool, active: list[str]) -> list[str]:
+        """寫入設定，並清掉不再使用的模組（要先關服）；下次開服生效。回傳沒辦法清掉的模組。"""
+        kept = []
+        managed = self.game / "Mods" / "ManagedMods"
+        for d in list(managed.iterdir()) if managed.is_dir() else []:
+            if not enabled or d.name not in active or d.name in self.changed:
+                kept += [] if self.uninstall(d) else [d.name]
         self.enabled, self.active = enabled, active
+        self.changed.clear()
         self.root.mkdir(parents=True, exist_ok=True)
         for m in self.installed():  # 自己手動放進來、名稱不是數字的，幫忙改好
             if not m.folder.name.isdecimal() and not (self.root / folder_name(m)).exists():
@@ -91,6 +105,22 @@ class Mods:
         root = "" if self.root == self.default_root else self.root
         core.write_text(self.ini, "\r\n".join(["[PalModSettings]", f"bGlobalEnableMod={enabled}", f"WorkshopRootDir={root}",
                                                *(f"ActiveModList={p}" for p in active), *self.extra]) + "\r\n")
+        return kept
+
+    def uninstall(self, managed: Path) -> bool:
+        """刪掉載入器為這個模組複製進遊戲的檔案（只刪紀錄裡列出的）。"""
+        game = self.game.resolve()
+        info = core.read_json(managed / "InstallManifest.json")
+        if info.get("Backups"):  # 取代過原本的檔案：刪掉會讓原本的檔案也不見，不要動
+            return False
+        files = [(game / f).resolve() for f in info.get("Files") or [] if isinstance(f, str)]
+        for f in [f for f in files if f.is_relative_to(game)] + [managed / "InstallManifest.json"]:
+            f.unlink(missing_ok=True)
+            for d in f.parents:  # 順便收掉空資料夾
+                if d == game or not d.is_dir() or any(d.iterdir()):
+                    break
+                d.rmdir()
+        return True
 
     def add(self, mods: list[Mod]) -> None:
         """複製進伺服器；同一個 PackageName 已經有的話就換成新的。"""
@@ -105,6 +135,7 @@ class Mods:
             shutil.copytree(m.folder, tmp)
             for x in old:
                 shutil.rmtree(x.folder)
+                self.changed.add(x.package)
             while dest.exists():  # 剛好同編號、但是另一個模組
                 dest = dest.with_name(dest.name + "0")
             tmp.rename(dest)
@@ -118,9 +149,9 @@ class Mods:
         return mods
 
     def remove(self, m: Mod) -> None:
+        """從伺服器刪掉這個模組；已經裝進遊戲的部分，儲存時才清（那時伺服器已經關了）。"""
         shutil.rmtree(m.folder)
-        if m.package in self.active:
-            self.save(self.enabled, [p for p in self.active if p != m.package])
+        self.changed.add(m.package)
 
 
 def with_needs(package: str, mods: list[Mod]) -> tuple[list[str], list[str]]:

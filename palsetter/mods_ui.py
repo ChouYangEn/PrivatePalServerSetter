@@ -136,7 +136,7 @@ class ModsWindow:
 
     def remove(self) -> None:
         m = self.selected()
-        if m and messagebox.askokcancel(TITLE, f"要從伺服器移除「{m.name}」嗎？\n\n{m.folder}\n這個資料夾會被刪除。",
+        if m and messagebox.askokcancel(TITLE, f"要從伺服器移除「{m.name}」嗎？\n\n{m.folder}\n這個資料夾會被刪除，按「儲存」後完全移除。",
                                         icon="warning", default="cancel", parent=self.win):
             try:
                 self.conf.remove(m)
@@ -150,7 +150,7 @@ class ModsWindow:
         enabled = self.enabled.get()
         active = [p for p in conf.active if p in self.ticked] + sorted(self.ticked - set(conf.active))
         fresh = mods.Mods(app.server)
-        if (enabled, active) == (fresh.enabled, fresh.active):
+        if (enabled, active) == (fresh.enabled, fresh.active) and not conf.changed:
             self.win.destroy()
             return
         running = app.running
@@ -159,8 +159,10 @@ class ModsWindow:
             return
 
         def apply() -> None:
-            conf.save(enabled, active)
+            kept = conf.save(enabled, active)
             app.ui(app.say, f"模組設定已儲存：{'啟用 ' + str(len(active)) + ' 個模組' if enabled else '不使用模組'}。")
+            if kept:
+                app.ui(app.say, f"!! {'、'.join(kept)} 取代過遊戲原本的檔案，沒有自動清除，可能還會生效。做法見模組說明。")
             if not running:
                 app.ui(app.say, "下次開服生效。")
 

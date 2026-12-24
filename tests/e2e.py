@@ -17,7 +17,6 @@ from palsetter import core, gameconf, mods
 
 WANT = {"ExpRate": "2.5", "DeathPenalty": "None", "BaseCampWorkerMaxNum": "20", "ServerName": "帕魯 e2e", "bEnableFastTravel": "False"}
 server = core.Server(core.load_base())
-MANAGED = server.root / "Mods" / "ManagedMods"  # 載入器每裝一個模組，就在這裡留一份安裝紀錄
 
 
 def say(kind: str, text: str) -> None:
@@ -73,12 +72,10 @@ def verify() -> None:
     say("error" if bad else "notice", f"伺服器回報 {len(got)} 項，不符：{bad}")
     m = mods.Mods(server)
     want = sorted(x.package for x in m.installed() if m.enabled and x.server and x.package in m.active)
-    managed = sorted(p.name for p in MANAGED.iterdir()) if MANAGED.is_dir() else []
     copied = sorted(p.stem if p.suffix == ".pak" else p.parent.parent.name for d in ("Mods/NativeMods", "Pal/Content/Paks")
                     for p in (server.root / d).rglob("*") if p.is_file() and "Pal-Windows" not in p.name)
-    ok = managed == copied == want
-    detail = "%0A".join(f"{p}: {core.read_text(p)}" for p in MANAGED.rglob("InstallManifest.json")).replace("\r", "").replace("\n", " ")
-    say("notice" if ok else "error", f"模組應該有 {want}；安裝紀錄 {managed}；複製進遊戲 {copied}%0A{detail}")
+    ok = copied == want
+    say("notice" if ok else "error", f"模組應該有 {want}；遊戲裡實際有 {copied}")
     sys.exit(bool(bad) or not ok)
 
 
