@@ -1,0 +1,85 @@
+# 每次推送：在真正的 Windows 上跑測試、建置安裝檔並試裝。
+# 推送 v* tag：再實際下載一次帕魯伺服器並開服（e2e），全部通過才建立 GitHub Release。
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: 測試
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = '1'
+          $out = python -m unittest -v 2>&1 | Tee-Object -Variable log | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE) { Write-Host "::error title=tests::$($out.Substring([Math]::Max(0, $out.Length - 3500)).Replace('%','%25').Replace("`r",'').Replace("`n",'%0A'))"; exit 1 }
+          Write-Host "::notice title=tests::$(($out.Trim() -split "`n")[-1])"
+      - name: 建置安裝檔
+        shell: powershell
+        run: packaging\build.ps1
+      - name: 試裝
+        shell: powershell
+        run: |
+          try { packaging\smoke_test.ps1 -Installer packaging\dist\PrivatePalServerSetter-Setup.exe }
+          catch { Write-Host "::error title=smoke::$($_.Exception.Message -replace "`r?`n", '%0A')"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: packaging/dist/*
+
+  e2e:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[e2e]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安裝真正的伺服器、開服、備份、關服
+        shell: powershell
+        run: |
+          $env:PALSERVER_BASE = 'C:\PalServer'
+          function Run([string]$Script, [string[]]$More) {
+            $log = & powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\$Script" @More 2>&1 | ForEach-Object { Write-Host $_; "$_" }
+            if ($LASTEXITCODE) { Write-Host "::error title=$Script::$(($log | Select-Object -Last 25) -join '%0A')"; exit 1 }
+          }
+          Run setup.ps1 @('-Mode', 'public')
+          Run palctl.ps1 @('start')
+          Start-Sleep 45     # 讓它建立世界並自動存檔一次
+          Run palctl.ps1 @('status')
+          Run backup.ps1 @('-Dest', "$env:TEMP\bk")
+          Run palctl.ps1 @('stop')
+          Run restore.ps1 @('-Zip', (Get-ChildItem "$env:TEMP\bk\*.zip")[0].FullName)
+          Run palctl.ps1 @('start')
+          Run palctl.ps1 @('stop')
+          Write-Host "::notice title=e2e::$((Get-ChildItem "$env:TEMP\bk\*.zip" | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: dist }
+      - name: 建立 Release（tag 含 alpha／beta 時標成預發行）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "__version__ = \"$v\"" palsetter/__init__.py || { echo "::error::tag $GITHUB_REF_NAME 和 palsetter/__init__.py 的版本不同"; exit 1; }
+          awk -v v="$v" '$0 ~ "^## " { on = ($2 == v) ; next } on' CHANGELOG.md > notes.md
+          case "$v" in *-*) pre=--prerelease;; *) pre=;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --title "PrivatePalServerSetter $v" --notes-file notes.md $pre

@@ -1,0 +1,52 @@
+﻿# my-settings.txt — 想改的帕魯設定寫在這裡，然後執行：
+#   palconfig.ps1 apply（要先關服）
+#
+# 規則：
+#   * 每行一個「名稱=值」。開頭有 # 的行不會套用：想改哪一項，就把那行開頭的 # 拿掉並改數字。
+#   * 名稱大小寫要和遊戲一致（照抄下面的就對）。
+#   * 目前的值用這個查：palconfig.ps1 show
+#   * 倍率類 1.0 = 原版；數字越大越多／越快。
+#   * 下面的數字是「朋友休閒服」的參考值，不是預設值。
+#
+# ===== 成長與收集 =====
+# ExpRate=2.0                       # 經驗值倍率
+# PalCaptureRate=1.5                # 捕捉成功率倍率
+# PalSpawnNumRate=1.0               # 野生帕魯出現數量（調高會吃效能）
+# CollectionDropRate=2.0            # 採集（木頭、石頭、礦）獲得量倍率
+# EnemyDropItemRate=1.5             # 打倒敵人的掉落量倍率
+# PalEggDefaultHatchingTime=2       # 巨大蛋的孵化時間（小時）；其他蛋依比例縮短
+#
+# ===== 時間 =====
+# DayTimeSpeedRate=1.0              # 白天流逝速度（調小 = 白天更長）
+# NightTimeSpeedRate=2.0            # 夜晚流逝速度（調大 = 夜晚更快過去）
+#
+# ===== 生存難度 =====
+# DeathPenalty=Item                 # 死亡掉落：None 不掉 / Item 掉道具 / ItemAndEquipment 道具+裝備 / All 全掉含身上帕魯
+# PlayerStomachDecreaceRate=0.5     # 玩家飽食度下降速度
+# PlayerStaminaDecreaceRate=1.0     # 玩家耐力消耗速度
+# PalStomachDecreaceRate=0.5        # 帕魯飽食度下降速度
+# ItemWeightRate=0.5                # 道具重量倍率（調小 = 背得更多）
+# EquipmentDurabilityDamageRate=0.5 # 裝備耐久消耗倍率
+# PlayerDamageRateAttack=1.0        # 玩家攻擊力倍率
+# PlayerDamageRateDefense=1.0       # 玩家受到的傷害倍率（調小 = 比較耐打）
+# PalDamageRateAttack=1.0           # 帕魯攻擊力倍率
+# PalDamageRateDefense=1.0          # 帕魯受到的傷害倍率
+# bEnableInvaderEnemy=True          # 據點會不會被襲擊（False = 不會）
+#
+# ===== 據點 =====
+# BaseCampWorkerMaxNum=20           # 每個據點最多幾隻帕魯工作（上限 50，越多越吃效能）
+# BaseCampMaxNumInGuild=4           # 每個公會可蓋幾個據點（上限 10）
+# BuildObjectDeteriorationDamageRate=0.0  # 據點外建築的自然損壞（0 = 不會壞）
+#
+# ===== 多人與伺服器 =====
+# ServerPlayerMaxNum=8              # 最多幾人同時在線（會自動同步到開服參數）
+# GuildPlayerMaxNum=20              # 公會人數上限
+# bIsPvP=False                      # 玩家之間能不能互打
+# bExistPlayerAfterLogout=False     # 下線後角色是否留在世界上
+# bShowPlayerList=True              # 遊戲內 ESC 選單能不能看到玩家清單
+# bEnableFastTravel=True            # 能不能快速傳送
+# bIsUseBackupSaveData=True         # 伺服器自動保留世界備份（會佔一些硬碟）
+# ServerName=My Palworld           # 伺服器名稱
+# ServerPassword=換成新密碼          # 遊戲密碼（改了記得告訴朋友）
+#
+# 注意：bHardcore、Randomizer 這類在建立世界時決定的設定，對已存在的世界可能不生效。
