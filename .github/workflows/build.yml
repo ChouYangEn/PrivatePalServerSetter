@@ -67,11 +67,15 @@ jobs:
           Run palctl.ps1 @('start')
           python -m tests.e2e verify; if ($LASTEXITCODE) { exit 1 }
           Run palctl.ps1 @('stop')
-          python -m tests.e2e move
+          python -m tests.e2e variants
           Run palctl.ps1 @('start')
+          Start-Sleep 15
           python -m tests.e2e tree
           Run palctl.ps1 @('stop')
-          python -m tests.e2e tree
+          $exe = 'C:\PalServer\server\Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe'
+          $p = Start-Process $exe -ArgumentList 'Pal', '-port=8211', '-workshopdir=C:\PalServer\server\Mods\Workshop' -WorkingDirectory C:\PalServer\server -PassThru -WindowStyle Hidden
+          Start-Sleep 40; python -m tests.e2e tree
+          Stop-Process -Id $p.Id -Force
           Write-Host "::notice title=e2e::$((Get-ChildItem "$env:TEMP\bk\*.zip" | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')"
 
   release:

@@ -92,14 +92,43 @@ def tree() -> None:
     say("notice", "%0A".join(new[:70]) + "%0A----%0A" + inis)
 
 
-def move() -> None:
-    """對照組：放到實際執行檔旁邊。"""
-    dst = server.root / "Pal" / "Binaries" / "Win64" / "Mods"
-    shutil.copytree(server.root / "Mods" / "Workshop", dst / "Workshop", dirs_exist_ok=True)
-    shutil.rmtree(server.root / "Mods")
-    core.write_text(dst / "PalModSettings.ini", "[PalModSettings]\r\nbGlobalEnableMod=True\r\n" + "".join(
-        f"ActiveModList={x}\r\n" for x in ("E2ELua", "E2EPaks", "E2ELogic", "UE4SS", "E2EClient")))
+def variants() -> None:
+    """從遊戲自己產生的設定檔改起，一次放進多種寫法的模組。"""
+    top = server.root / "Mods"
+    shutil.rmtree(top / "Workshop", ignore_errors=True)
+    names = []
+
+    def make(folder: str, name: str, kind: str, both: bool = True, target: str = "", debug: bool = False, full: bool = True) -> None:
+        sub = {"Lua": "Scripts", "Paks": "Paks", "LogicMods": "LogicMods"}[kind]
+        d = top / "Workshop" / folder / sub
+        d.mkdir(parents=True)
+        if kind == "Lua":
+            (d / "main.lua").write_text("print('e2e')\n")
+        else:
+            (d / f"{name}.pak").write_bytes(b"\0" * 512)
+        (d.parent / "thumbnail.png").write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        rule = {"Type": kind, "Targets": [target or f"./{sub}"]}
+        info = {"ModName": name, "PackageName": name, "Thumbnail": "thumbnail.png", "Version": "1.0.0", "DebugMode": debug,
+                "MinRevision": 82182, "Author": "e2e", "Dependencies": [], "Tags": [],
+                "InstallRule": [rule] * both + [{**rule, "IsServer": True}]}
+        if not full:
+            for k in ("Thumbnail", "DebugMode", "MinRevision", "Tags"):
+                del info[k]
+        (d.parent / "Info.json").write_text(json.dumps(info, indent=2))
+        names.append(name)
+
+    make("3000000001", "E2ENumPak", "Paks")
+    make("E2ENamePak", "E2ENamePak", "Paks")
+    make("E2EOnlyServer", "E2EOnlyServer", "Paks", both=False)
+    make("E2ESlash", "E2ESlash", "Paks", target="Paks/")
+    make("E2EDebug", "E2EDebug", "Paks", debug=True)
+    make("E2EShort", "E2EShort", "Paks", full=False)
+    make("3000000002", "E2ENumLua", "Lua")
+    make("3000000003", "E2ENumLogic", "LogicMods")
+    core.write_text(top / "PalModSettings.ini", "[PalModSettings]\r\nbGlobalEnableMod=True\r\nWorkshopRootDir=\r\n"
+                    + "".join(f"ActiveModList={n}\r\n" for n in names) + "ConfigVersion=1.0\r\n")
 
 
 if __name__ == "__main__":
-    {"save": save, "swap": swap, "verify": verify, "tree": tree, "base": base, "move": move}[sys.argv[1]]()
+    {"save": save, "swap": swap, "verify": verify, "tree": tree, "base": base, "variants": variants}[sys.argv[1]]()
