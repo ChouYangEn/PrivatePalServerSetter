@@ -37,23 +37,27 @@ class ModsTest(unittest.TestCase):
         self.assertEqual((c.enabled, c.active), (True, ["A", "B"]))
         c.save(True, ["B", "C"])
         self.assertEqual(self.ini.read_text().splitlines(), [
-            "[PalModSettings]", "bGlobalEnableMod=True", f"WorkshopRootDir={self.server.root / 'Mods' / 'Workshop'}",
-            "ConfigVersion=1.0", "ActiveModList=B", "ActiveModList=C"])
+            "[PalModSettings]", "bGlobalEnableMod=True", "WorkshopRootDir=", "ActiveModList=B", "ActiveModList=C", "ConfigVersion=1.0"])
         other = self.tmp / "other"
         other.mkdir()
         self.ini.write_text(f"[PalModSettings]\nWorkshopRootDir={other}\n")
-        self.assertEqual(mods.Mods(self.server).root, other)
+        c = mods.Mods(self.server)
+        self.assertEqual(c.root, other)
+        c.save(True, [])
+        self.assertIn(f"WorkshopRootDir={other}", self.ini.read_text())
 
     def test_add_update_remove(self):
         c = mods.Mods(self.server)
         src = self.tmp / "1623730"
         package(src / "111", "One", needs=("Two", "Gone"))
         package(src / "222", "Two")
-        package(src / "333", "ClientOnly", server=False)
+        package(src / "ClientOnly", "ClientOnly", server=False)
         found = mods.find_mods(src)
         self.assertEqual([(m.package, m.server) for m in found], [("One", True), ("Two", True), ("ClientOnly", False)])
         c.add(found)
-        self.assertEqual({m.folder.name for m in c.installed()}, {"One", "Two", "ClientOnly"})
+        folders = {m.package: m.folder.name for m in c.installed()}
+        self.assertEqual((folders["One"], folders["Two"]), ("111", "222"))
+        self.assertTrue(all(n.isdecimal() for n in folders.values()), folders)  # 其他名稱載入器不認
         want, missing = mods.with_needs("One", c.installed())
         self.assertEqual((sorted(want), missing), (["One", "Two"], ["Gone"]))
 
@@ -69,7 +73,11 @@ class ModsTest(unittest.TestCase):
         c.add([one])  # 選到伺服器裡原本那一份：不能把自己刪掉
         self.assertTrue((one.folder / "Info.json").is_file())
 
+        package(c.root / "ByHand", "Hand")
         c.save(True, ["One", "Two"])
+        self.assertTrue(all(m.folder.name.isdecimal() for m in c.installed()))
+        self.assertIn("Hand", [m.package for m in c.installed()])
+        one = next(m for m in c.installed() if m.package == "One")
         c.remove(one)
         self.assertEqual(mods.Mods(self.server).active, ["Two"])
         self.assertFalse(one.folder.exists())

@@ -54,8 +54,6 @@ jobs:
             if ($LASTEXITCODE) { Write-Host "::error title=$Script::$(($log | Select-Object -Last 25) -join '%0A')"; exit 1 }
           }
           Run setup.ps1 @('-Mode', 'public')
-          $env:PYTHONUTF8 = '1'
-          python -m tests.e2e base
           Run palctl.ps1 @('start')
           Start-Sleep 45     # 讓它建立世界並自動存檔一次
           Run palctl.ps1 @('status')
@@ -63,19 +61,14 @@ jobs:
           Run palctl.ps1 @('stop')
           Run restore.ps1 @('-Zip', (Get-ChildItem "$env:TEMP\bk\*.zip")[0].FullName)
           $env:PYTHONUTF8 = '1'
-          python -m tests.e2e save; if ($LASTEXITCODE) { exit 1 }
-          Run palctl.ps1 @('start')
-          python -m tests.e2e verify; if ($LASTEXITCODE) { exit 1 }
-          Run palctl.ps1 @('stop')
-          python -m tests.e2e variants
-          Run palctl.ps1 @('start')
-          Start-Sleep 15
-          python -m tests.e2e tree
-          Run palctl.ps1 @('stop')
-          $exe = 'C:\PalServer\server\Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe'
-          $p = Start-Process $exe -ArgumentList 'Pal', '-port=8211', '-workshopdir=C:\PalServer\server\Mods\Workshop' -WorkingDirectory C:\PalServer\server -PassThru -WindowStyle Hidden
-          Start-Sleep 40; python -m tests.e2e tree
-          Stop-Process -Id $p.Id -Force
+          $failed = 0
+          foreach ($step in 'save', 'swap', 'off') {     # 改設定與模組 → 開服 → 問伺服器是不是真的生效
+            python -m tests.e2e $step; $failed += $LASTEXITCODE
+            Run palctl.ps1 @('start')
+            python -m tests.e2e verify; $failed += $LASTEXITCODE
+            Run palctl.ps1 @('stop')
+          }
+          if ($failed) { exit 1 }
           Write-Host "::notice title=e2e::$((Get-ChildItem "$env:TEMP\bk\*.zip" | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')"
 
   release:

@@ -1,6 +1,7 @@
 """帕魯官方模組載入器的設定（Windows 專用伺服器，遊戲 v0.7 起）。不碰 tkinter（可單獨測試）。
 
-官方格式：每個模組是一個有 Info.json 的資料夾，放在 server\\Mods\\Workshop 底下；
+官方格式：每個模組是一個有 Info.json 的資料夾，放在 server\\Mods\\Workshop 底下。
+資料夾名稱一定要是數字（Steam 工作坊編號），其他名稱會被載入器直接忽略（文件沒寫，實測如此，見 tests/e2e.py）；
 要啟用哪些寫在 server\\Mods\\PalModSettings.ini（用 Info.json 裡的 PackageName，不是資料夾名稱）。
 載入器在開服時才讀取。說明：https://github.com/pocketpairjp/PalworldModUploader/tree/main/docs
 """
@@ -11,6 +12,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -52,12 +54,17 @@ def find_mods(folder: Path, depth: int = 3) -> list[Mod]:
     return [m for p in subs for m in find_mods(p, depth - 1)]
 
 
+def folder_name(m: Mod) -> str:
+    """載入器認得的資料夾名稱：原本就是工作坊編號就沿用，不然從 PackageName 算一個固定的（9 開頭共 11 位，不會撞到真的編號）。"""
+    return m.folder.name if m.folder.name.isdecimal() else f"9{zlib.crc32(m.package.encode()):010d}"
+
+
 class Mods:
     def __init__(self, server: core.Server) -> None:
         self.ini = server.root / "Mods" / "PalModSettings.ini"
         self.enabled = False
         self.active: list[str] = []
-        self.root = server.root / "Mods" / "Workshop"
+        self.root = self.default_root = server.root / "Mods" / "Workshop"
         self.extra: list[str] = []  # 其他欄位（例如 ConfigVersion）原樣保留
         for line in core.read_text(self.ini).splitlines():
             key, sep, value = (x.strip() for x in line.partition("="))
@@ -78,8 +85,12 @@ class Mods:
         """寫入設定；下次開服生效。"""
         self.enabled, self.active = enabled, active
         self.root.mkdir(parents=True, exist_ok=True)
-        core.write_text(self.ini, "\r\n".join(["[PalModSettings]", f"bGlobalEnableMod={enabled}", f"WorkshopRootDir={self.root}",
-                                               *self.extra, *(f"ActiveModList={p}" for p in active)]) + "\r\n")
+        for m in self.installed():  # 自己手動放進來、名稱不是數字的，幫忙改好
+            if not m.folder.name.isdecimal() and not (self.root / folder_name(m)).exists():
+                m.folder.rename(self.root / folder_name(m))
+        root = "" if self.root == self.default_root else self.root
+        core.write_text(self.ini, "\r\n".join(["[PalModSettings]", f"bGlobalEnableMod={enabled}", f"WorkshopRootDir={root}",
+                                               *(f"ActiveModList={p}" for p in active), *self.extra]) + "\r\n")
 
     def add(self, mods: list[Mod]) -> None:
         """複製進伺服器；同一個 PackageName 已經有的話就換成新的。"""
@@ -88,15 +99,14 @@ class Mods:
             old = [x for x in self.installed() if x.package == m.package]
             if any(x.folder.resolve() == m.folder.resolve() for x in old):
                 continue  # 選到伺服器裡原本那一份
-            name = re.sub(r"[^A-Za-z0-9_-]", "_", m.package)
-            tmp = self.root.parent / f"{name}.new"
+            dest = self.root / folder_name(m)
+            tmp = self.root.parent / f"{dest.name}.new"
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.copytree(m.folder, tmp)
             for x in old:
                 shutil.rmtree(x.folder)
-            dest = self.root / name
-            while dest.exists():  # 剛好同名、但是另一個模組
-                dest = dest.with_name(dest.name + "_")
+            while dest.exists():  # 剛好同編號、但是另一個模組
+                dest = dest.with_name(dest.name + "0")
             tmp.rename(dest)
 
     def add_zip(self, path: Path) -> list[Mod]:
