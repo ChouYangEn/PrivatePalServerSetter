@@ -54,6 +54,8 @@ jobs:
             if ($LASTEXITCODE) { Write-Host "::error title=$Script::$(($log | Select-Object -Last 25) -join '%0A')"; exit 1 }
           }
           Run setup.ps1 @('-Mode', 'public')
+          $env:PYTHONUTF8 = '1'
+          python -m tests.e2e base
           Run palctl.ps1 @('start')
           Start-Sleep 45     # 讓它建立世界並自動存檔一次
           Run palctl.ps1 @('status')
@@ -65,19 +67,11 @@ jobs:
           Run palctl.ps1 @('start')
           python -m tests.e2e verify; if ($LASTEXITCODE) { exit 1 }
           Run palctl.ps1 @('stop')
+          python -m tests.e2e move
           Run palctl.ps1 @('start')
           python -m tests.e2e tree
           Run palctl.ps1 @('stop')
-          $exe = 'C:\PalServer\server\Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe'
-          $p = Start-Process $exe -ArgumentList 'Pal', '-port=8211', '-log', '-stdout', '-FullStdOutLogOutput' -WorkingDirectory C:\PalServer\server -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru -WindowStyle Hidden
-          Start-Sleep 30; Stop-Process -Id $p.Id -Force
-          $lines = @(Get-Content out.txt, err.txt)
-          Write-Host "::notice title=log::$($lines.Count) lines%0A$((@($lines | Select-Object -First 25) + '----' + @($lines | Select-String -Pattern 'mod|workshop' | Select-Object -First 40)) -join '%0A')"
-          python -m tests.e2e swap; if ($LASTEXITCODE) { exit 1 }
-          Run palctl.ps1 @('start')
           python -m tests.e2e tree
-          Run palctl.ps1 @('stop')
-          Write-Host "::notice title=appdata::$((Get-ChildItem C:\PalServer\server\Pal\Saved, "$env:LOCALAPPDATA\Pal" -Recurse -File -ErrorAction SilentlyContinue | Where-Object FullName -notmatch 'SaveGames' | ForEach-Object FullName | Select-Object -First 40) -join '%0A')"
           Write-Host "::notice title=e2e::$((Get-ChildItem "$env:TEMP\bk\*.zip" | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')"
 
   release:

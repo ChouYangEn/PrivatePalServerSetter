@@ -6,6 +6,7 @@
 """
 import base64
 import json
+import shutil
 import sys
 import tempfile
 import time
@@ -73,11 +74,32 @@ def verify() -> None:
     sys.exit(bool(bad))
 
 
+def files() -> list[str]:
+    return sorted(str(p.relative_to(server.root)) for p in server.root.rglob("*") if p.is_file() and "Saved" not in p.parts)
+
+
+BASE = Path(tempfile.gettempdir()) / "e2e-base.json"
+
+
+def base() -> None:
+    BASE.write_text(json.dumps(files()))
+
+
 def tree() -> None:
-    files = [str(p.relative_to(server.root)) for d in ("Mods", "Pal/Content/Paks") for p in (server.root / d).rglob("*")
-             if p.is_file() and "Workshop\\" not in str(p.relative_to(server.root))[:14]]
-    say("notice", "%0A".join(files) + "%0A----%0A" + core.read_text(mods.Mods(server).ini).replace("\r", "").replace("\n", "%0A"))
+    new = sorted(set(files()) - set(json.loads(BASE.read_text())))
+    inis = "%0A".join(f"[{p.relative_to(server.root)}]%0A" + core.read_text(p).replace("\r", "").replace("\n", "%0A")
+                      for p in server.root.rglob("PalModSettings.ini"))
+    say("notice", "%0A".join(new[:70]) + "%0A----%0A" + inis)
+
+
+def move() -> None:
+    """對照組：放到實際執行檔旁邊。"""
+    dst = server.root / "Pal" / "Binaries" / "Win64" / "Mods"
+    shutil.copytree(server.root / "Mods" / "Workshop", dst / "Workshop", dirs_exist_ok=True)
+    shutil.rmtree(server.root / "Mods")
+    core.write_text(dst / "PalModSettings.ini", "[PalModSettings]\r\nbGlobalEnableMod=True\r\n" + "".join(
+        f"ActiveModList={x}\r\n" for x in ("E2ELua", "E2EPaks", "E2ELogic", "UE4SS", "E2EClient")))
 
 
 if __name__ == "__main__":
-    {"save": save, "swap": swap, "verify": verify, "tree": tree}[sys.argv[1]]()
+    {"save": save, "swap": swap, "verify": verify, "tree": tree, "base": base, "move": move}[sys.argv[1]]()
