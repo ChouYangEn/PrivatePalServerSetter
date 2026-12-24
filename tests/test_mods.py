@@ -1,13 +1,12 @@
 import json
-import os
 import tempfile
-import tkinter as tk
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
-from palsetter import core, mods
+from palsetter import mods, mods_ui
+from tests import window
 from tests.test_gameconf import make_server
 
 
@@ -79,31 +78,17 @@ class ModsTest(unittest.TestCase):
         self.assertEqual(c.add_zip(z), [])
 
     def test_window(self):
-        from palsetter import app as app_module, mods_ui
-
-        errors: list[str] = []
         src = package(self.tmp / "src", "One", needs=("Two",))
         two = package(self.tmp / "src2", "Two")
-        with mock.patch.dict(os.environ, PALSETTER_LOCAL=str(self.tmp / "local")), \
-                mock.patch.object(core, "server_running", return_value=False):
-            core.save_base(str(self.server.base))
-            try:
-                a = app_module.App("test", errors.append)
-            except tk.TclError as e:
-                self.skipTest(f"沒有畫面：{e}")
 
-            def use() -> None:
-                w = mods_ui.ModsWindow(a)
-                w.conf.add(mods.find_mods(two))
-                with mock.patch.object(mods_ui.filedialog, "askdirectory", return_value=str(src)):
-                    w.add_folder()
-                w.save()
-                a.root.after(1000, a.root.destroy)
+        def use(a) -> None:
+            w = mods_ui.ModsWindow(a)
+            w.conf.add(mods.find_mods(two))
+            with mock.patch.object(mods_ui.filedialog, "askdirectory", return_value=str(src)):
+                w.add_folder()
+            w.save()
 
-            a.root.after(200, use)
-            a.root.after(15000, a.root.destroy)
-            a.root.mainloop()
-        self.assertEqual(errors, [])
+        self.assertEqual(window.run(self.server, use), [])
         c = mods.Mods(self.server)
         self.assertEqual((c.enabled, c.active), (True, ["One", "Two"]))  # 需要的模組一起啟用
 

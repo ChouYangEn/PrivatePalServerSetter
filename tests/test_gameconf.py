@@ -1,11 +1,9 @@
-import os
 import tempfile
-import tkinter as tk
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from palsetter import core, gameconf
+from palsetter import core, gameconf, settings_ui
+from tests import window
 
 LINE = ('Difficulty=None,DayTimeSpeedRate=1.000000,ExpRate=1.000000,DeathPenalty=All,bIsPvP=False,BaseCampWorkerMaxNum=15,'
         'ServerPlayerMaxNum=32,ServerName="My, (Pal) World=1",ServerPassword="",AdminPassword="adm",PublicPort=8211,'
@@ -111,34 +109,20 @@ class SettingsTest(unittest.TestCase):
 
     def test_window(self):
         """真的打開視窗：每個分類都畫得出來，改值後按儲存會寫進設定檔。"""
-        from palsetter import app as app_module, settings_ui
-
         s = make_server(self.base)
-        errors: list[str] = []
-        with mock.patch.dict(os.environ, PALSETTER_LOCAL=str(self.base / "local")), \
-                mock.patch.object(core, "server_running", return_value=False):
-            core.save_base(str(self.base))
-            try:
-                a = app_module.App("test", errors.append)
-            except tk.TclError as e:
-                self.skipTest(f"沒有畫面：{e}")
 
-            def use() -> None:
-                w = settings_ui.SettingsWindow(a)
-                for i in range(w.groups.size()):
-                    w.groups.selection_clear(0, "end")
-                    w.groups.selection_set(i)
-                    w.show()
-                w.query.set("經驗")
-                w.fill(w.conf.presets[0]["values"])
-                w.vars["DeathPenalty"].set("None")
-                w.save()
-                a.root.after(1500, a.root.destroy)
+        def use(a) -> None:
+            w = settings_ui.SettingsWindow(a)
+            for i in range(w.groups.size()):
+                w.groups.selection_clear(0, "end")
+                w.groups.selection_set(i)
+                w.show()
+            w.query.set("經驗")
+            w.fill(w.conf.presets[0]["values"])
+            w.vars["DeathPenalty"].set("None")
+            w.save()
 
-            a.root.after(200, use)
-            a.root.after(15000, a.root.destroy)
-            a.root.mainloop()
-        self.assertEqual(errors, [])
+        self.assertEqual(window.run(s, use), [])
         got = gameconf.parse(s.ini_text())
         self.assertEqual((got["ExpRate"], got["DeathPenalty"]), ("2.000000", "None"))
 

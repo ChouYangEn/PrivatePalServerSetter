@@ -222,14 +222,14 @@ def script_command(name: str, base: str, *args: str) -> list[str]:
 def run_command(cmd: list[str], on_line: Callable[[str], None]) -> int:
     """執行並逐行轉送輸出，回傳結束碼。"""
     env = dict(os.environ, PALSETTER_GUI="1")
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                         env=env, creationflags=NO_WINDOW)
-    assert p.stdout is not None
-    for raw in p.stdout:
-        line = raw.decode("utf-8", "replace").rstrip()
-        if line:
-            on_line(line)
-    return p.wait()
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                          env=env, creationflags=NO_WINDOW) as p:
+        assert p.stdout is not None
+        for raw in p.stdout:
+            line = raw.decode("utf-8", "replace").rstrip()
+            if line:
+                on_line(line)
+    return p.returncode
 
 
 # ---- 給朋友的訊息
