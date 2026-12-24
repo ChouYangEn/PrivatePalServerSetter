@@ -30,6 +30,7 @@
     { "key": "PalEggDefaultHatchingTime", "label": "巨大蛋孵化時間（小時）", "help": "其他蛋依比例縮短；0 是立刻孵化。", "min": 0, "max": 240 },
     { "key": "WorkSpeedRate", "label": "帕魯工作速度倍率", "min": 0, "max": 20 },
     { "key": "MonsterFarmActionSpeedRate", "label": "牧場生產速度倍率", "min": 0, "max": 20 },
+    { "key": "FishingDifficultyRate", "label": "釣魚難度", "help": "0.1 到 1，1 是原版。", "min": 0.1, "max": 1 },
     { "key": "SupplyDropSpan", "label": "空投補給間隔（分鐘）", "min": 1, "max": 10080 },
     { "key": "EnablePredatorBossPal", "label": "出現狂暴化帕魯" }
    ]
@@ -86,11 +87,13 @@
     { "key": "BaseCampMaxNumInGuild", "label": "每個公會最多幾個據點", "help": "越多越吃伺服器效能。", "min": 1, "max": 10 },
     { "key": "BaseCampMaxNum", "label": "全伺服器最多幾個據點", "min": 1, "max": 10000 },
     { "key": "GuildPlayerMaxNum", "label": "公會人數上限", "min": 1, "max": 100 },
+    { "key": "bAllowEnemyCampSpawnNearBaseCamp", "label": "敵人營地可以出現在據點附近" },
     { "key": "bEnableInvaderEnemy", "label": "據點會被襲擊" },
     { "key": "BuildObjectHpRate", "label": "建築耐久倍率", "min": 0, "max": 20 },
     { "key": "BuildObjectDamageRate", "label": "建築受到的傷害倍率", "min": 0, "max": 20 },
     { "key": "BuildObjectDeteriorationDamageRate", "label": "建築自然損壞速度倍率", "help": "0 是不會自然損壞。", "min": 0, "max": 20 },
-    { "key": "MaxBuildingLimitNum", "label": "每位玩家最多幾個建築", "help": "0 是不限制。", "min": 0, "max": 1000000 },
+    { "key": "MaxBuildingLimitNum", "label": "建築數量上限", "help": "0 是不限制。", "min": 0, "max": 1000000 },
+    { "key": "MaxBuildingLimitNumPerPlayer", "label": "每位玩家的建築數量上限", "help": "0 是不限制。", "min": 0, "max": 1000000 },
     { "key": "bBuildAreaLimit", "label": "禁止在傳送點等重要地點附近蓋建築" },
     { "key": "bInvisibleOtherGuildBaseCampAreaFX", "label": "顯示其他公會的據點範圍" },
     { "key": "bAutoResetGuildNoOnlinePlayers", "label": "公會太久沒人上線就自動刪除", "help": "會連據點一起消失，朋友服建議關閉。" },

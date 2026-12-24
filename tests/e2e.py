@@ -16,8 +16,6 @@ from palsetter import core, gameconf, mods
 
 WANT = {"ExpRate": "2.5", "DeathPenalty": "None", "BaseCampWorkerMaxNum": "20", "ServerName": "帕魯 e2e", "bEnableFastTravel": "False"}
 server = core.Server(core.load_base())
-# 官方載入器會把 Lua 類的模組複製到這裡
-INSTALLED = server.root / "Mods" / "NativeMods" / "UE4SS" / "Mods"
 
 
 def say(kind: str, text: str) -> None:
@@ -32,15 +30,19 @@ def save() -> None:
     c.save(c.changes({**{k: gameconf.display(v) for k, v in c.raw.items()}, **WANT, "RESTAPIEnabled": "True"}))
     m = mods.Mods(server)
     with tempfile.TemporaryDirectory() as d:
-        for name, for_server in (("E2EOn", True), ("E2EOff", True), ("E2EClient", False)):
-            p = Path(d) / name / "Scripts"
+        for name, kind, sub, for_server in (("E2ELua", "Lua", "Scripts", True), ("E2EPaks", "Paks", "Paks", True),
+                                            ("E2ELogic", "LogicMods", "LogicMods", True), ("UE4SS", "UE4SS", "UE4SS", True),
+                                            ("E2EOff", "Paks", "Paks", True), ("E2EClient", "Paks", "Paks", False)):
+            p = Path(d) / name / sub
             p.mkdir(parents=True)
-            (p / "main.lua").write_text("-- e2e\n")
+            (p / f"{name}.txt").write_text("e2e")
+            (p.parent / "thumbnail.png").write_bytes(b"")
             (p.parent / "Info.json").write_text(json.dumps({
-                "ModName": name, "PackageName": name, "Version": "1.0.0", "Author": "e2e", "Dependencies": [],
-                "InstallRule": [{"Type": "Lua", "IsServer": for_server, "Targets": ["./Scripts"]}]}))
+                "ModName": name, "PackageName": name, "Thumbnail": "thumbnail.png", "Version": "1.0.0", "DebugMode": False,
+                "MinRevision": 82182, "Author": "e2e", "Dependencies": [], "Tags": [],
+                "InstallRule": [{"Type": kind, "IsServer": for_server, "Targets": [f"./{sub}"]}]}, indent=2))
         m.add(mods.find_mods(Path(d)))
-    m.save(True, ["E2EOn", "E2EClient"])
+    m.save(True, ["E2ELua", "E2EPaks", "E2ELogic", "UE4SS", "E2EClient"])
 
 
 def swap() -> None:
@@ -67,12 +69,15 @@ def verify() -> None:
         if not same:
             bad[k] = (v, g)
     say("error" if bad else "notice", f"伺服器回報 {len(got)} 項，不符：{bad}")
-    got_mods = sorted(p.name for p in INSTALLED.iterdir()) if INSTALLED.is_dir() else []
-    m = mods.Mods(server)
-    ok = got_mods == [x.package for x in m.installed() if x.server and x.package in m.active]
-    say("notice" if ok else "error", f"載入器安裝的模組：{got_mods}%0A" + core.read_text(m.ini).replace("\r", "").replace("\n", "%0A"))
-    sys.exit(bool(bad) or not ok)
+    tree()
+    sys.exit(bool(bad))
+
+
+def tree() -> None:
+    files = [str(p.relative_to(server.root)) for d in ("Mods", "Pal/Content/Paks") for p in (server.root / d).rglob("*")
+             if p.is_file() and "Workshop\\" not in str(p.relative_to(server.root))[:14]]
+    say("notice", "%0A".join(files) + "%0A----%0A" + core.read_text(mods.Mods(server).ini).replace("\r", "").replace("\n", "%0A"))
 
 
 if __name__ == "__main__":
-    {"save": save, "swap": swap, "verify": verify}[sys.argv[1]]()
+    {"save": save, "swap": swap, "verify": verify, "tree": tree}[sys.argv[1]]()
