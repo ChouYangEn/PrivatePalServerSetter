@@ -7,9 +7,11 @@
 1. 下載並執行 [PrivatePalServerSetter-Setup.exe](https://github.com/ChouYangEn/PrivatePalServerSetter/releases/latest/download/PrivatePalServerSetter-Setup.exe)，從開始功能表開啟「帕魯私人伺服器」。
 2. 填好資料：
    - **伺服器名稱**：英文或數字。
-   - **最多幾人**：1 到 32，之後可以改。
+   - **最多幾人**：1 到 32。
    - **安裝位置**：預設 `C:\PalServer`。C 槽空間不夠就改到別的磁碟；路徑不能有中文或空格，這是 SteamCMD 的限制。
    - **連線方式**：一般選 Tailscale。
+
+   除了安裝位置，其他都可以之後在「伺服器設定…」改。
 3. 按 **開始安裝**。途中 Windows 會跳出系統管理員確認，請按「是」。伺服器有數 GB，下載時間看網路速度。
 4. 裝完後，在右下角的 Tailscale 圖示按 **Log in**，用瀏覽器登入（可以用 Google、Microsoft、GitHub 等帳號）。
 
@@ -22,6 +24,8 @@
 自己要玩的話，在你玩遊戲的電腦也裝 Tailscale，用**同一個帳號**登入。如果就在開服的電腦上玩，位址直接填 `127.0.0.1:8211`。
 
 關掉視窗不會關服。要關服請按 **關服**；電腦關機或睡眠時伺服器也會停。
+
+想調整經驗值、掉落、死亡懲罰、人數等，按 **伺服器設定…**，見[伺服器設定](settings.md)。
 
 ## 3. 邀請朋友
 
@@ -80,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File .\palctl.ps1 start
 
 ## 進階：公開 port
 
-不想讓朋友裝 Tailscale，而且你能設定自己的路由器時，可以在安裝時選「公開 port」：
+不想讓朋友裝 Tailscale，而且你能設定自己的路由器時，可以在安裝時或「伺服器設定…」裡選「公開 port」：
 
 1. 在路由器設定 port forwarding：把 **UDP 8211** 轉到開服電腦的區網 IP。
 2. 朋友用你的公網 IP 連線，主視窗會顯示。

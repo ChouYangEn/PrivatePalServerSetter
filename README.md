@@ -1,10 +1,10 @@
 # 帕魯私人伺服器 PrivatePalServerSetter
 
-**把自己的 Windows 電腦變成帕魯（Palworld）私人伺服器：安裝、開服、關服、備份，都在一個小視窗。**
+**把自己的 Windows 電腦變成帕魯（Palworld）私人伺服器：安裝、開服、改設定、備份，都在一個小視窗。**
 
 不用租伺服器、不用設定路由器、不用打指令。伺服器只有你邀請的人連得到。
 
-![主視窗](docs/img/main.png)
+<img src="docs/img/main.png" alt="主視窗" width="430">
 
 ## 三步開始
 
@@ -29,6 +29,7 @@ Linux（Ubuntu／Debian）也能用，走指令：見 [docs/linux.md](docs/linux
 | 按鈕 | 做什麼 |
 |---|---|
 | **開服／關服** | 開服後會顯示連線位址。關掉視窗不會關服，朋友可以繼續玩 |
+| **伺服器設定…** | 經驗值、掉落、死亡懲罰、據點、人數、密碼……有中文說明，不用自己改設定檔 |
 | **備份** | 把世界、玩家與設定打包成一個 zip |
 | **開啟備份資料夾** | 直接看到所有備份，要複製到哪裡都可以 |
 | **變更備份位置…** | 選 OneDrive、Google Drive 等同步資料夾，之後的備份就會自動上傳雲端 |
@@ -40,6 +41,7 @@ Linux（Ubuntu／Debian）也能用，走指令：見 [docs/linux.md](docs/linux
 ## 說明文件
 
 - [開服完整教學](docs/guide.md)：安裝、邀請朋友、備份、換電腦、移除
+- [伺服器設定](docs/settings.md)：每一類可以改什麼、建議值、改了沒生效怎麼辦
 - [朋友加入教學](docs/join.md)：直接把這頁傳給朋友
 - [疑難排解](docs/troubleshooting.md)：連不上、伺服器沒起來、版本不符
 - [安全設計](docs/security.md)：開了什麼、沒開什麼、會連到哪些網站

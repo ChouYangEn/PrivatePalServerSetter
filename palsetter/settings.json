@@ -1,0 +1,151 @@
+{
+ "groups": [
+  {
+   "name": "伺服器",
+   "items": [
+    { "key": "ServerName", "label": "伺服器名稱" },
+    { "key": "ServerDescription", "label": "伺服器說明" },
+    { "key": "ServerPassword", "label": "遊戲密碼", "help": "朋友加入時要輸入。留空就不需要密碼。" },
+    { "key": "AdminPassword", "label": "管理員密碼", "help": "在遊戲聊天欄輸入 /AdminPassword 密碼，就能使用 /Save 等管理指令。只給自己。" },
+    { "key": "ServerPlayerMaxNum", "label": "最多幾人同時在線", "min": 1, "max": 32 },
+    { "key": "@Mode", "label": "連線方式", "help": "Tailscale 只有你邀請的人連得到；公開 port 要自己設定路由器。改了之後，下次開服會重新設定防火牆。", "choices": [ ["tailscale", "Tailscale（推薦）"], ["public", "公開 port（進階）"] ] },
+    { "key": "PublicPort", "label": "連線 port（UDP）", "help": "改了之後朋友要用新的位址連線，下次開服會重新設定防火牆。", "min": 1024, "max": 65535 },
+    { "key": "bShowPlayerList", "label": "玩家可以看到線上名單" },
+    { "key": "bIsShowJoinLeftMessage", "label": "顯示玩家加入／離開訊息" },
+    { "key": "ChatPostLimitPerMinute", "label": "每分鐘可發幾則聊天", "min": 1, "max": 1000 },
+    { "key": "CrossplayPlatforms", "label": "允許加入的平台", "flags": ["Steam", "Xbox", "PS5", "Mac"] },
+    { "key": "bAllowClientMod", "label": "允許裝了模組的玩家加入" }
+   ]
+  },
+  {
+   "name": "成長與收集",
+   "items": [
+    { "key": "ExpRate", "label": "經驗值倍率", "help": "越大升級越快。", "min": 0, "max": 20 },
+    { "key": "PalCaptureRate", "label": "捕捉成功率倍率", "min": 0, "max": 20 },
+    { "key": "PalSpawnNumRate", "label": "野生帕魯數量倍率", "help": "調高會增加伺服器負擔。", "min": 0, "max": 5 },
+    { "key": "CollectionDropRate", "label": "採集物獲得量倍率", "help": "木頭、石頭、礦石等。", "min": 0, "max": 20 },
+    { "key": "CollectionObjectHpRate", "label": "採集物耐久倍率", "help": "越小越快採完。", "min": 0, "max": 20 },
+    { "key": "CollectionObjectRespawnSpeedRate", "label": "採集物重生時間倍率", "help": "越小越快長回來。", "min": 0, "max": 20 },
+    { "key": "EnemyDropItemRate", "label": "敵人掉落量倍率", "min": 0, "max": 20 },
+    { "key": "PalEggDefaultHatchingTime", "label": "巨大蛋孵化時間（小時）", "help": "其他蛋依比例縮短；0 是立刻孵化。", "min": 0, "max": 240 },
+    { "key": "WorkSpeedRate", "label": "帕魯工作速度倍率", "min": 0, "max": 20 },
+    { "key": "MonsterFarmActionSpeedRate", "label": "牧場生產速度倍率", "min": 0, "max": 20 },
+    { "key": "SupplyDropSpan", "label": "空投補給間隔（分鐘）", "min": 1, "max": 10080 },
+    { "key": "EnablePredatorBossPal", "label": "出現狂暴化帕魯" }
+   ]
+  },
+  {
+   "name": "時間",
+   "items": [
+    { "key": "DayTimeSpeedRate", "label": "白天流逝速度", "help": "越小白天越長。", "min": 0, "max": 5 },
+    { "key": "NightTimeSpeedRate", "label": "夜晚流逝速度", "help": "越大夜晚越快過去。", "min": 0, "max": 5 }
+   ]
+  },
+  {
+   "name": "生存難度",
+   "items": [
+    { "key": "DeathPenalty", "label": "死亡掉落", "choices": [ ["None", "不掉任何東西"], ["Item", "掉道具（裝備除外）"], ["ItemAndEquipment", "掉道具和裝備"], ["All", "全部掉，包含隊伍裡的帕魯"] ] },
+    { "key": "PlayerDamageRateAttack", "label": "玩家攻擊力倍率", "min": 0, "max": 20 },
+    { "key": "PlayerDamageRateDefense", "label": "玩家受到的傷害倍率", "help": "越小越耐打。", "min": 0, "max": 20 },
+    { "key": "PlayerStomachDecreaceRate", "label": "玩家飢餓速度倍率", "min": 0, "max": 20 },
+    { "key": "PlayerStaminaDecreaceRate", "label": "玩家耐力消耗倍率", "min": 0, "max": 20 },
+    { "key": "PlayerAutoHPRegeneRate", "label": "玩家自然回血倍率", "min": 0, "max": 20 },
+    { "key": "PlayerAutoHpRegeneRateInSleep", "label": "玩家睡覺回血倍率", "min": 0, "max": 20 },
+    { "key": "ItemWeightRate", "label": "道具重量倍率", "help": "越小背得越多。", "min": 0, "max": 20 },
+    { "key": "EquipmentDurabilityDamageRate", "label": "裝備耐久消耗倍率", "min": 0, "max": 20 },
+    { "key": "ItemCorruptionMultiplier", "label": "食物腐敗速度倍率", "min": 0, "max": 20 },
+    { "key": "bEnableFastTravel", "label": "可以快速傳送" },
+    { "key": "bEnableFastTravelOnlyBaseCamp", "label": "只能在據點之間快速傳送" },
+    { "key": "bIsStartLocationSelectByMap", "label": "新玩家可以在地圖上選出生點" },
+    { "key": "bHardcore", "label": "硬核模式", "help": "死亡後不能重生。對已經存在的世界可能不生效。" },
+    { "key": "bCharacterRecreateInHardcore", "label": "硬核模式死亡後可以重建角色" },
+    { "key": "bPalLost", "label": "死亡時永久失去帕魯", "help": "無法復原，開啟前請確定大家都知道。" },
+    { "key": "BlockRespawnTime", "label": "死亡後多久才能重生（秒）", "min": 0, "max": 3600 }
+   ]
+  },
+  {
+   "name": "帕魯",
+   "items": [
+    { "key": "PalDamageRateAttack", "label": "帕魯攻擊力倍率", "min": 0, "max": 20 },
+    { "key": "PalDamageRateDefense", "label": "帕魯受到的傷害倍率", "help": "越小越耐打。", "min": 0, "max": 20 },
+    { "key": "PalStomachDecreaceRate", "label": "帕魯飢餓速度倍率", "min": 0, "max": 20 },
+    { "key": "PalStaminaDecreaceRate", "label": "帕魯耐力消耗倍率", "min": 0, "max": 20 },
+    { "key": "PalAutoHPRegeneRate", "label": "帕魯自然回血倍率", "min": 0, "max": 20 },
+    { "key": "PalAutoHpRegeneRateInSleep", "label": "帕魯在終端裡的回血倍率", "min": 0, "max": 20 },
+    { "key": "bAllowGlobalPalboxExport", "label": "可以把帕魯存到跨世界終端" },
+    { "key": "bAllowGlobalPalboxImport", "label": "可以從跨世界終端帶帕魯進來" },
+    { "key": "RandomizerType", "label": "帕魯分布隨機化", "help": "建立世界時決定，對已經存在的世界可能不生效。", "choices": [ ["None", "不隨機"], ["Region", "各地區內隨機"], ["All", "完全隨機"] ] },
+    { "key": "RandomizerSeed", "label": "隨機化種子" },
+    { "key": "bIsRandomizerPalLevelRandom", "label": "野生帕魯等級完全隨機" }
+   ]
+  },
+  {
+   "name": "據點與公會",
+   "items": [
+    { "key": "BaseCampWorkerMaxNum", "label": "每個據點最多幾隻帕魯工作", "help": "越多越吃伺服器效能。", "min": 1, "max": 50 },
+    { "key": "BaseCampMaxNumInGuild", "label": "每個公會最多幾個據點", "help": "越多越吃伺服器效能。", "min": 1, "max": 10 },
+    { "key": "BaseCampMaxNum", "label": "全伺服器最多幾個據點", "min": 1, "max": 10000 },
+    { "key": "GuildPlayerMaxNum", "label": "公會人數上限", "min": 1, "max": 100 },
+    { "key": "bEnableInvaderEnemy", "label": "據點會被襲擊" },
+    { "key": "BuildObjectHpRate", "label": "建築耐久倍率", "min": 0, "max": 20 },
+    { "key": "BuildObjectDamageRate", "label": "建築受到的傷害倍率", "min": 0, "max": 20 },
+    { "key": "BuildObjectDeteriorationDamageRate", "label": "建築自然損壞速度倍率", "help": "0 是不會自然損壞。", "min": 0, "max": 20 },
+    { "key": "MaxBuildingLimitNum", "label": "每位玩家最多幾個建築", "help": "0 是不限制。", "min": 0, "max": 1000000 },
+    { "key": "bBuildAreaLimit", "label": "禁止在傳送點等重要地點附近蓋建築" },
+    { "key": "bInvisibleOtherGuildBaseCampAreaFX", "label": "顯示其他公會的據點範圍" },
+    { "key": "bAutoResetGuildNoOnlinePlayers", "label": "公會太久沒人上線就自動刪除", "help": "會連據點一起消失，朋友服建議關閉。" },
+    { "key": "AutoResetGuildTimeNoOnlinePlayers", "label": "多久沒人上線才刪除公會（小時）", "min": 0, "max": 100000 },
+    { "key": "GuildRejoinCooldownMinutes", "label": "離開公會後多久才能再加入（分鐘）", "min": 0, "max": 100000 }
+   ]
+  },
+  {
+   "name": "玩家對戰",
+   "items": [
+    { "key": "bIsPvP", "label": "PvP 模式" },
+    { "key": "bEnablePlayerToPlayerDamage", "label": "玩家之間可以互相傷害" },
+    { "key": "bEnableFriendlyFire", "label": "同公會也會互相傷害" },
+    { "key": "bEnableDefenseOtherGuildPlayer", "label": "據點會攻擊其他公會的玩家" },
+    { "key": "bCanPickupOtherGuildDeathPenaltyDrop", "label": "可以撿其他公會玩家死亡掉落的東西" },
+    { "key": "bExistPlayerAfterLogout", "label": "下線後角色留在世界上" },
+    { "key": "bEnableNonLoginPenalty", "label": "長時間沒登入的懲罰" }
+   ]
+  },
+  {
+   "name": "語音聊天",
+   "items": [
+    { "key": "bEnableVoiceChat", "label": "開啟遊戲內語音" },
+    { "key": "VoiceChatMaxVolumeDistance", "label": "最大音量的距離", "min": 0, "max": 1000000 },
+    { "key": "VoiceChatZeroVolumeDistance", "label": "聽不到聲音的距離", "min": 0, "max": 1000000 }
+   ]
+  },
+  {
+   "name": "存檔與效能",
+   "items": [
+    { "key": "AutoSaveSpan", "label": "自動存檔間隔（秒）", "help": "越短越不怕意外關機，但會增加負擔。", "min": 10, "max": 3600 },
+    { "key": "bIsUseBackupSaveData", "label": "遊戲自己另外保留世界備份", "help": "會多用一些磁碟空間。和本工具的備份是分開的。" },
+    { "key": "DropItemMaxNum", "label": "地上最多幾個掉落物", "help": "調低可以減輕負擔。", "min": 0, "max": 100000 },
+    { "key": "DropItemAliveMaxHours", "label": "掉落物多久後消失（小時）", "min": 0, "max": 1000 },
+    { "key": "ServerReplicatePawnCullDistance", "label": "看得到帕魯與玩家的距離", "help": "調低可以減輕負擔。", "min": 5000, "max": 15000 },
+    { "key": "RCONEnabled", "label": "RCON 遠端管理", "help": "不需要就保持關閉。防火牆沒有對外開放它的 port。" },
+    { "key": "RESTAPIEnabled", "label": "REST API 遠端管理", "help": "不需要就保持關閉。防火牆沒有對外開放它的 port。" }
+   ]
+  }
+ ],
+ "presets": [
+  {
+   "name": "朋友休閒服",
+   "help": "升級、採集快一點，負重與飢餓輕鬆一點",
+   "values": {
+    "ExpRate": "2",
+    "PalCaptureRate": "1.5",
+    "CollectionDropRate": "2",
+    "EnemyDropItemRate": "1.5",
+    "NightTimeSpeedRate": "2",
+    "PlayerStomachDecreaceRate": "0.5",
+    "PalStomachDecreaceRate": "0.5",
+    "ItemWeightRate": "0.5",
+    "EquipmentDurabilityDamageRate": "0.5"
+   }
+  }
+ ]
+}

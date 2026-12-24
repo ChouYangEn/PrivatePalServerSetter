@@ -39,6 +39,15 @@ def read_json(path: Path) -> dict:
         return {}
 
 
+def _read(path: Path) -> str:
+    """整個檔案的文字，換行保持原樣；讀不到就是空字串。"""
+    try:
+        b = path.read_bytes()
+    except OSError:
+        return ""
+    return b.decode("utf-16" if b[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
+
+
 def write_text(path: Path, text: str) -> None:
     """先寫暫存檔再換上去，寫到一半斷電也不會留下壞檔。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,10 +114,7 @@ class Server:
         write_json(self.conf_file, {**self.conf(), **changes})
 
     def ini_text(self) -> str:
-        try:
-            return self.ini.read_text(encoding="utf-8-sig")
-        except OSError:
-            return ""
+        return _read(self.ini)
 
     def quoted(self, key: str) -> str:
         """設定檔裡加引號的值，例如 ServerPassword。"""
@@ -126,6 +132,16 @@ class Server:
         except OSError:
             return []
         return sorted(files, key=lambda p: p.stem[-15:], reverse=True)
+
+    def world(self) -> Path | None:
+        """目前載入的世界資料夾（規則和 scripts\\common.ps1 的 Get-WorldId 相同）。"""
+        m = re.search(r"DedicatedServerName=([^\r\n]+)", _read(self.cfg_dir / "GameUserSettings.ini"))
+        if m and (self.worlds / m.group(1).strip()).is_dir():
+            return self.worlds / m.group(1).strip()
+        try:
+            return max((p for p in self.worlds.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, default=None)
+        except OSError:
+            return None
 
     def download_size(self) -> int:
         """已下載的位元組數（SteamCMD 不會即時回報進度，所以直接看資料夾）。"""
@@ -222,8 +238,9 @@ def invite_text(address: str, password: str, mode: str) -> str:
     if mode == "tailscale":
         steps += ["安裝 Tailscale（免費），用你自己的帳號登入：https://tailscale.com/download",
                   "打開我的分享連結，按接受：（把 Tailscale 分享連結貼在這裡）"]
-    steps += [f"開帕魯 → 加入多人遊戲（專用伺服器）→ 在最下方的輸入框填 {address} → 連線",
-              f"輸入密碼：{password}"]
+    steps += [f"開帕魯 → 加入多人遊戲（專用伺服器）→ 在最下方的輸入框填 {address} → 連線"]
+    if password:
+        steps += [f"輸入密碼：{password}"]
     return "來玩帕魯！加入我的伺服器：\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
 
 

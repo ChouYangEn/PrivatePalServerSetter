@@ -32,8 +32,7 @@
 
 ## 改了設定卻沒有生效
 
-- 要先關服再改。伺服器關閉時會把記憶體裡的設定寫回檔案，開著改會被蓋掉。
-- 世界資料夾裡有 `WorldOption.sav` 時，遊戲會優先用它，`PalWorldSettings.ini` 的世界設定就不生效。這個檔案通常來自單機或 co-op 的存檔。先備份，再把 `伺服器資料夾\server\Pal\Saved\SaveGames\0\世界ID\WorldOption.sav` 改名成 `WorldOption.sav.old`，然後重新開服。
+見[伺服器設定](settings.md#改了卻沒有生效)。
 
 ## 關服後少了一點進度
 

@@ -9,9 +9,11 @@ import traceback
 import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from tkinter.font import nametofont
 from typing import Callable
 
 from . import REPO_URL, __version__, core
+from .settings_ui import open_settings
 
 FONT = "Microsoft JhengHei UI"
 GREEN, RED, AMBER, GREY, ACCENT = "#1b7f3b", "#c62828", "#9a6700", "#666666", "#0f6e84"
@@ -31,20 +33,27 @@ class App:
         self.busy = False
         self.running = False
         self.address = ""
+        self.public_ip = ""
+        self.font = (FONT, 10)
         self.root = root = tk.Tk()
         root.report_callback_exception = lambda *e: log_error("".join(traceback.format_exception(*e)))
+        self.scale = max(1.0, root.winfo_fpixels("1i") / 96)  # Windows 的顯示縮放；字會自己放大，寬度要跟著算
         root.title(title)
         root.resizable(False, False)
         try:
             root.iconbitmap(default=str(core.ROOT / "packaging" / "app.ico"))
         except tk.TclError:
             pass
+        for name in ("TkDefaultFont", "TkTextFont"):  # 輸入欄不吃 Style 的字型
+            nametofont(name).configure(family=FONT, size=10)
         st = ttk.Style(root)
         st.configure(".", font=(FONT, 10))
         st.configure("Title.TLabel", font=(FONT, 15, "bold"), foreground=ACCENT)
         st.configure("State.TLabel", font=(FONT, 12, "bold"))
         st.configure("Big.TButton", font=(FONT, 12, "bold"), padding=(10, 9))
         st.configure("Dim.TLabel", foreground=GREY, font=(FONT, 9))
+        st.configure("Link.TLabel", foreground=ACCENT, font=(FONT, 9, "underline"))
+        st.configure("Warn.TCheckbutton", foreground=RED)
 
         outer = ttk.Frame(root, padding=16)
         outer.grid(sticky="nsew")
@@ -79,6 +88,9 @@ class App:
         else:
             self.root.after(100, self.poll)
         self.root.mainloop()
+
+    def px(self, n: int) -> int:
+        return round(n * self.scale)
 
     def ui(self, fn: Callable, *a) -> None:
         self.root.after(0, lambda: fn(*a))
@@ -119,8 +131,8 @@ class App:
             self.progress.stop()
             self.progress.grid_remove()
 
-    def job(self, steps: list[list[str]], done: Callable[[bool], None] | None = None, show_download: bool = False) -> None:
-        """依序執行腳本（每一步是 [腳本, 參數…]），前一步失敗就停；結束後重新整理畫面。"""
+    def job(self, steps: list, done: Callable[[bool], None] | None = None, show_download: bool = False) -> None:
+        """依序執行（每一步是 [腳本, 參數…] 或一個函式），前一步失敗就停；結束後重新整理畫面。"""
         if self.busy:
             return
         self.set_busy(True)
@@ -142,14 +154,18 @@ class App:
         def work() -> None:
             ok = True
             try:
-                for name, *args in steps:
+                for step in steps:
+                    if callable(step):
+                        step()
+                        continue
+                    name, *args = step
                     if core.run_command(core.script_command(name, base, *args), lambda s: self.ui(self.say, s)):
                         ok = False
                         break
-            except OSError as e:
+            except (OSError, ValueError) as e:
                 ok = False
                 self.log_error(traceback.format_exc())
-                self.ui(self.say, f"!! 無法執行：{e}")
+                self.ui(self.say, f"!! 沒有完成：{e}")
             stop.set()
             running = core.server_running()
             self.ui(finish, ok, running)
@@ -179,7 +195,7 @@ class App:
     def build_setup(self) -> None:
         f = self.page
         ttk.Label(f, text="第一次使用：設定伺服器環境", style="State.TLabel").grid(row=0, sticky="w")
-        ttk.Label(f, style="Dim.TLabel", wraplength=440, justify="left",
+        ttk.Label(f, style="Dim.TLabel", wraplength=self.px(440), justify="left",
                   text="會從 Steam 下載官方的帕魯專用伺服器（數 GB），不需要 Steam 帳號，這台電腦也不需要有遊戲。"
                   ).grid(row=1, sticky="w", pady=(2, 10))
         form = ttk.Frame(f)
@@ -232,7 +248,7 @@ class App:
 
         self.button(f, "開始安裝", install, style="Big.TButton").grid(row=3, sticky="we", pady=(14, 0))
         ttk.Label(f, text="已經用腳本裝過？把「安裝位置」改成原本的資料夾，再按開始安裝；世界與密碼都會保留。",
-                  style="Dim.TLabel", wraplength=440, justify="left").grid(row=4, sticky="w", pady=(6, 0))
+                  style="Dim.TLabel", wraplength=self.px(440), justify="left").grid(row=4, sticky="w", pady=(6, 0))
 
     # ---- 已安裝：開關服
     def build_main(self) -> None:
@@ -266,15 +282,16 @@ class App:
         grid = ttk.Frame(f)
         grid.grid(row=4, sticky="we", pady=(8, 0))
         self.fill_buttons(grid, [
+            ("伺服器設定…", self.settings), ("邀請朋友…", self.invite),
             ("備份", self.backup), ("開啟備份資料夾", lambda: self.open_folder(self.server.backup_dir())),
             ("還原備份…", self.restore), ("變更備份位置…", self.pick_backup_dir),
-            ("邀請朋友…", self.invite), ("更新伺服器", self.update_server),
+            ("更新伺服器", self.update_server),
         ])
         self.auto_var = tk.BooleanVar(value=bool(self.server.conf()["BackupOnStop"]))
         ttk.Checkbutton(f, text="關服時順便備份", variable=self.auto_var,
                         command=lambda: self.server.save_conf(BackupOnStop=self.auto_var.get())
                         ).grid(row=5, sticky="w", pady=(8, 0))
-        self.backup_lbl = ttk.Label(f, style="Dim.TLabel", wraplength=440, justify="left")
+        self.backup_lbl = ttk.Label(f, style="Dim.TLabel", wraplength=self.px(440), justify="left")
         self.backup_lbl.grid(row=6, sticky="w")
 
         menu = tk.Menu(self.root, tearoff=False, font=(FONT, 10))
@@ -297,8 +314,9 @@ class App:
         for c in (0, 1):
             grid.columnconfigure(c, weight=1, uniform="b")
         for i, (text, command) in enumerate(items):
-            self.button(grid, text, command).grid(row=i // 2, column=i % 2, sticky="we", pady=2,
-                                                  padx=(0, 4) if i % 2 == 0 else (4, 0))
+            alone = i % 2 == 0 and i == len(items) - 1  # 最後落單的按鈕佔滿整列
+            self.button(grid, text, command).grid(row=i // 2, column=i % 2, columnspan=2 if alone else 1, sticky="we",
+                                                  pady=2, padx=0 if alone else (0, 4) if i % 2 == 0 else (4, 0))
 
     def refresh(self) -> None:
         """只讀檔案與已知狀態，不執行外部程式。"""
@@ -329,7 +347,7 @@ class App:
                 note = "Tailscale 已連線" if ip else ("Tailscale 沒有連線：請按「更多 → 登入 Tailscale」" if core.tailscale_exe()
                                                    else "沒有安裝 Tailscale：https://tailscale.com/download")
             else:
-                ip = self.address.split(":")[0] or core.public_ip()
+                ip = self.public_ip = self.public_ip or core.public_ip()
                 note = "公開 port：路由器要把 UDP " + str(conf["Port"]) + " 轉到這台電腦"
             self.ui(show, running, f"{ip}:{conf['Port']}" if ip else "", note, bool(ip))
 
@@ -355,6 +373,9 @@ class App:
             if self.server.conf()["BackupOnStop"]:
                 steps.append(["backup.ps1"])
             self.job(steps)
+
+    def settings(self) -> None:
+        open_settings(self)
 
     def backup(self) -> None:
         self.job([["backup.ps1"]])
@@ -391,19 +412,26 @@ class App:
         w.title(title)
         w.transient(self.root)
         w.resizable(False, False)
-        w.geometry(f"+{self.root.winfo_rootx() + 30}+{self.root.winfo_rooty() + 40}")
         f = ttk.Frame(w, padding=16)
         f.grid(sticky="nsew")
         f.columnconfigure(0, weight=1)
         w.bind("<Escape>", lambda _: w.destroy())
-        w.after(50, w.grab_set)
+
+        def ready() -> None:
+            w.update_idletasks()  # 內容放好才知道大小；不要超出螢幕
+            x = min(self.root.winfo_rootx() + 30, w.winfo_screenwidth() - w.winfo_reqwidth() - 20)
+            y = min(self.root.winfo_rooty() + 40, w.winfo_screenheight() - w.winfo_reqheight() - 90)
+            w.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+            w.grab_set()
+
+        w.after(50, ready)
         return w, f
 
     def restore(self) -> None:
         files = self.server.backups()
         w, f = self.dialog("還原備份")
         ttk.Label(f, text="選一份備份，世界會回到那個時候。還原前會先關服，並把目前的世界另外備份一份。",
-                  wraplength=400, justify="left").grid(row=0, columnspan=2, sticky="w")
+                  wraplength=self.px(400), justify="left").grid(row=0, columnspan=2, sticky="w")
         box = tk.Listbox(f, width=54, height=10, font=(FONT, 10), activestyle="none", exportselection=False)
         box.grid(row=1, columnspan=2, sticky="we", pady=8)
         for p in files:
@@ -441,13 +469,13 @@ class App:
                 ("2. 每位朋友一次：在 Machines 找到這台電腦 → ⋯ → Share，複製分享連結。", "開啟 Machines 頁",
                  lambda: webbrowser.open("https://login.tailscale.com/admin/machines")),
             ):
-                ttk.Label(f, text=step, wraplength=430, justify="left").grid(row=r, sticky="w")
+                ttk.Label(f, text=step, wraplength=self.px(430), justify="left").grid(row=r, sticky="w")
                 ttk.Button(f, text=label, command=command).grid(row=r + 1, sticky="w", pady=(4, 12))
                 r += 2
             ttk.Label(f, text="3. 把下面的訊息傳給朋友（記得換上分享連結）：").grid(row=r, sticky="w")
         else:
             ttk.Label(f, text=f"先在路由器把 UDP {conf['Port']} 轉到這台電腦，再把下面的訊息傳給朋友：",
-                      wraplength=430, justify="left").grid(row=r, sticky="w")
+                      wraplength=self.px(430), justify="left").grid(row=r, sticky="w")
         t = tk.Text(f, width=56, height=9, wrap="word", font=(FONT, 10), padx=8, pady=6, relief="solid", borderwidth=1)
         t.grid(row=r + 1, sticky="we", pady=6)
         t.insert("1.0", text)
