@@ -45,7 +45,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: 安裝真正的伺服器、開服、備份、還原、改設定
+      - name: 安裝真正的伺服器、開服、備份、還原、改設定、模組
         shell: powershell
         run: |
           $env:PALSERVER_BASE = 'C:\PalServer'
@@ -65,9 +65,14 @@ jobs:
           Run palctl.ps1 @('start')
           python -m tests.e2e verify; if ($LASTEXITCODE) { exit 1 }
           Run palctl.ps1 @('stop')
-          $mods = Get-ChildItem C:\PalServer\server\Mods -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring(20) }
-          $ini = Get-Content C:\PalServer\server\Mods\PalModSettings.ini -ErrorAction SilentlyContinue
-          Write-Host "::notice title=mods::$((@($mods) + '----' + @($ini)) -join '%0A')"
+          python -m tests.e2e swap; if ($LASTEXITCODE) { exit 1 }
+          Run palctl.ps1 @('start')
+          python -m tests.e2e verify
+          $code = $LASTEXITCODE
+          Run palctl.ps1 @('stop')
+          $mods = Get-ChildItem C:\PalServer\server\Mods -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring(20) }
+          Write-Host "::notice title=mods::$(@($mods) -join '%0A')"
+          if ($code) { exit 1 }
           Write-Host "::notice title=e2e::$((Get-ChildItem "$env:TEMP\bk\*.zip" | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')"
 
   release:

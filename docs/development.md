@@ -10,6 +10,7 @@
 | `palsetter/app.py` | 主視窗（tkinter） |
 | `palsetter/core.py` | 視窗背後的邏輯：路徑、狀態、呼叫腳本；不碰介面，可單獨測試 |
 | `palsetter/settings_ui.py` | 「伺服器設定」視窗 |
+| `palsetter/mods_ui.py`、`mods.py` | 「模組」視窗，以及讀寫 `PalModSettings.ini`、`Info.json` |
 | `palsetter/gameconf.py` | 讀寫 `PalWorldSettings.ini`；不碰介面，可單獨測試 |
 | `palsetter/settings.json` | 設定的分類、中文名稱、說明、範圍與「快速套用」的內容 |
 | `scripts/*.ps1` | 真正動到系統的事：安裝、開關服、備份、還原、防火牆。可以脫離視窗單獨使用 |
@@ -45,7 +46,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 - `tests/test_scripts.py` 會用假的伺服器程式真的開關服並改防火牆，只在 Windows＋系統管理員時執行。
 - 安裝檔在 `packaging\dist\`。內附可攜式 CPython 3.11，使用者不用裝 Python；所有下載都固定版本並核對 SHA-256。
 
-推送到 GitHub 後，Actions 會在 Windows 上跑測試、建置、試裝。commit 訊息含 `[e2e]`、手動執行或推送 tag 時，還會真的從 Steam 下載伺服器、開服、備份、還原，並用 `tests/e2e.py` 改設定，再問伺服器設定有沒有生效。
+推送到 GitHub 後，Actions 會在 Windows 上跑測試、建置、試裝。commit 訊息含 `[e2e]`、手動執行或推送 tag 時，還會真的從 Steam 下載伺服器、開服、備份、還原，並用 `tests/e2e.py` 改設定、裝一個測試模組，再確認伺服器真的有套用。
 
 ## 發新版
 

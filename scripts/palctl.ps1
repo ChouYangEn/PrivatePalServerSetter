@@ -21,6 +21,9 @@ switch ($Action) {
     Start-Process -FilePath "$Srv\PalServer.exe" -ArgumentList "-port=$($Conf.Port)", "-players=$($Conf.Players)" -WorkingDirectory $Srv -WindowStyle Minimized
     for ($i = 0; $i -lt 45 -and -not (Test-Listening); $i++) { Start-Sleep 2 }
     if (-not (Test-Listening)) {
+      if (Select-String -Path "$Srv\Mods\PalModSettings.ini" -Pattern '^bGlobalEnableMod=True' -Quiet -ErrorAction SilentlyContinue) {
+        Write-Host '!! 伺服器有使用模組。先在「模組」取消勾選「使用模組」再開服，就知道是不是模組造成的。' -ForegroundColor Yellow
+      }
       Fail "等了 90 秒，伺服器還沒有開始接受連線（UDP $($Conf.Port)）。如果跳出 DirectX 視窗，請看說明文件的疑難排解。"
     }
     Confirm-Guard     # 開服途中 Windows 若又跳彈窗並建立封鎖規則，這裡會清掉

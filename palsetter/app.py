@@ -13,6 +13,7 @@ from tkinter.font import nametofont
 from typing import Callable
 
 from . import REPO_URL, __version__, core
+from .mods_ui import ModsWindow
 from .settings_ui import open_settings
 
 FONT = "Microsoft JhengHei UI"
@@ -282,10 +283,10 @@ class App:
         grid = ttk.Frame(f)
         grid.grid(row=4, sticky="we", pady=(8, 0))
         self.fill_buttons(grid, [
-            ("伺服器設定…", self.settings), ("邀請朋友…", self.invite),
+            ("伺服器設定…", self.settings), ("模組（測試）…", self.mods),
             ("備份", self.backup), ("開啟備份資料夾", lambda: self.open_folder(self.server.backup_dir())),
             ("還原備份…", self.restore), ("變更備份位置…", self.pick_backup_dir),
-            ("更新伺服器", self.update_server),
+            ("邀請朋友…", self.invite), ("更新伺服器", self.update_server),
         ])
         self.auto_var = tk.BooleanVar(value=bool(self.server.conf()["BackupOnStop"]))
         ttk.Checkbutton(f, text="關服時順便備份", variable=self.auto_var,
@@ -376,6 +377,9 @@ class App:
 
     def settings(self) -> None:
         open_settings(self)
+
+    def mods(self) -> None:
+        ModsWindow(self)
 
     def backup(self) -> None:
         self.job([["backup.ps1"]])

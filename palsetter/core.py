@@ -39,7 +39,7 @@ def read_json(path: Path) -> dict:
         return {}
 
 
-def _read(path: Path) -> str:
+def read_text(path: Path) -> str:
     """整個檔案的文字，換行保持原樣；讀不到就是空字串。"""
     try:
         b = path.read_bytes()
@@ -114,7 +114,7 @@ class Server:
         write_json(self.conf_file, {**self.conf(), **changes})
 
     def ini_text(self) -> str:
-        return _read(self.ini)
+        return read_text(self.ini)
 
     def quoted(self, key: str) -> str:
         """設定檔裡加引號的值，例如 ServerPassword。"""
@@ -135,7 +135,7 @@ class Server:
 
     def world(self) -> Path | None:
         """目前載入的世界資料夾（規則和 scripts\\common.ps1 的 Get-WorldId 相同）。"""
-        m = re.search(r"DedicatedServerName=([^\r\n]+)", _read(self.cfg_dir / "GameUserSettings.ini"))
+        m = re.search(r"DedicatedServerName=([^\r\n]+)", read_text(self.cfg_dir / "GameUserSettings.ini"))
         if m and (self.worlds / m.group(1).strip()).is_dir():
             return self.worlds / m.group(1).strip()
         try:
