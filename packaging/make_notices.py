@@ -2,7 +2,7 @@
 
     python packaging/make_notices.py 內附Python的資料夾 輸出檔 --version X.Y --python-build 名稱
 
-安裝檔裡的第三方軟體只有 CPython（python-build-standalone 的版本）和編進它裡面的函式庫。
+安裝檔裡的第三方軟體只有 CPython（python-build-standalone 的版本）、編進它裡面的函式庫，以及 Lucide 圖示。
 帕魯伺服器、SteamCMD、Tailscale 都不在安裝檔裡，是使用者安裝時從官方網站下載的。
 """
 from __future__ import annotations
@@ -130,6 +130,8 @@ def main() -> None:
     for terms in (py / "tcl" / "tcl8.6" / "license.terms", py / "tcl" / "tk8.6" / "license.terms"):
         if terms.is_file():
             out.append(section(f"Tcl/Tk - {terms.relative_to(py).as_posix()}", read(terms)))
+    icons = Path(__file__).resolve().parent / "art" / "icons" / "LICENSE"
+    out.append(section("Lucide icons - app\\palsetter\\assets\\icons.json", read(icons)))
     a.out.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\r\n")
 
 

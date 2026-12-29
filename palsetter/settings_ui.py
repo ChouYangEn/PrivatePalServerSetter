@@ -1,4 +1,4 @@
-"""「伺服器設定」視窗：左邊分類、右邊選項，按儲存才會寫入。"""
+"""「伺服器設定」頁：左邊分類、右邊選項，按儲存才會寫入。"""
 from __future__ import annotations
 
 import os
@@ -7,77 +7,81 @@ from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING
 
 from . import gameconf, theme
+from .pages import Page
+from .widgets import heading
 
 if TYPE_CHECKING:
     from .app import App
 
+WIDTH = 596  # 右邊選項區的寬度
 
-WIDTH = 650  # 右邊選項區的寬度
 
-
-class SettingsWindow:
+class SettingsPage(Page):
     def __init__(self, app: App) -> None:
-        self.app, px = app, app.px
+        super().__init__(app)
+        px = self.px
         self.conf = conf = gameconf.Settings(app.server)
         self.vars = {k: tk.StringVar(value=gameconf.display(v)) for k, v in conf.raw.items()}
-        self.win, f = app.dialog("伺服器設定")
-        self.win.protocol("WM_DELETE_WINDOW", self.cancel)
-        self.win.bind("<Escape>", lambda _: self.cancel())
 
-        top = ttk.Frame(f)
-        top.grid(row=0, columnspan=2, sticky="we", pady=(0, 10))
-        top.columnconfigure(1, weight=1)
-        ttk.Label(top, text="搜尋").grid(row=0, column=0)
+        top = heading(self, "伺服器設定")
+        ttk.Label(top, text="搜尋", style="Dim.TLabel").pack(side="left", padx=(0, px(8)))
         self.query = tk.StringVar()
-        ttk.Entry(top, textvariable=self.query, width=24).grid(row=0, column=1, sticky="w", padx=8)
+        ttk.Entry(top, textvariable=self.query, width=18).pack(side="left", padx=(0, px(8)))
         self.query.trace_add("write", lambda *_: self.show())
-        menu = tk.Menu(self.win, tearoff=False, font=app.font)
+        menu = tk.Menu(self, tearoff=False, font=(theme.FONT, 10))
         for p in conf.presets:
             menu.add_command(label=f"{p['name']}：{p['help']}", command=lambda p=p: self.fill(p["values"]))
         if conf.defaults:
             menu.add_command(label="全部恢復預設值（名稱、密碼、人數、連線方式不變）", command=lambda: self.fill(
                 {k: gameconf.display(v) for k, v in conf.defaults.items() if k not in gameconf.KEEP}))
         b = ttk.Button(top, text="快速套用 ▾", command=lambda: menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height()))
-        b.grid(row=0, column=2)
+        b.pack(side="left")
 
         self.world_option = tk.BooleanVar(value=False)
         if gameconf.world_option(app.server):
             self.world_option.set(True)
-            ttk.Checkbutton(f, variable=self.world_option, style="Warn.TCheckbutton",
+            ttk.Checkbutton(self, variable=self.world_option, style="Warn.TCheckbutton",
                             text="這個世界帶有自己的設定（WorldOption.sav），會蓋過下面大部分的選項。儲存時停用它（改名保留）"
-                            ).grid(row=1, columnspan=2, sticky="w", pady=(0, 8))
+                            ).pack(anchor="w", pady=(px(10), 0))
 
-        names = [n for n, _ in conf.groups]
-        self.groups = theme.plain(tk.Listbox(f, font=(theme.FONT, 11), width=14, activestyle="none", exportselection=False),
-                                  background=theme.CARD)
-        self.groups.insert("end", *(f"  {n}" for n in names))
-        self.groups.selection_set(0)
-        self.groups.grid(row=2, column=0, sticky="ns")
-        self.groups.bind("<<ListboxSelect>>", lambda _: self.query.set("") if self.query.get() else self.show())
-
-        right = ttk.Frame(f)
-        right.grid(row=2, column=1, padx=(12, 0))
-        self.canvas = tk.Canvas(right, width=px(WIDTH), height=px(430), highlightthickness=0,
-                                background=ttk.Style().lookup("TFrame", "background"))
-        self.canvas.grid(row=0, column=0)
-        bar = ttk.Scrollbar(right, command=self.canvas.yview)
-        bar.grid(row=0, column=1, sticky="ns")
-        self.canvas.configure(yscrollcommand=bar.set)
-        self.win.bind("<MouseWheel>", self.wheel)
-
-        bottom = ttk.Frame(f)
-        bottom.grid(row=3, columnspan=2, sticky="we", pady=(14, 0))
-        bottom.columnconfigure(0, weight=1)
+        bottom = ttk.Frame(self)
+        bottom.pack(side="bottom", fill="x", pady=(px(12), 0))
         self.count = ttk.Label(bottom, style="Dim.TLabel")
-        self.count.grid(row=0, column=0, sticky="w")
-        ttk.Button(bottom, text="取消", command=self.cancel).grid(row=0, column=1, padx=8)
-        ttk.Button(bottom, text="儲存", style="Accent.TButton", command=self.save).grid(row=0, column=2)
+        self.count.pack(side="left")
+        app.button(bottom, "儲存", self.save, style="Accent.TButton").pack(side="right")
+        self.reset = ttk.Button(bottom, text="放棄變更", command=lambda: self.fill({k: gameconf.display(v) for k, v in conf.raw.items()}))
+        self.reset.pack(side="right", padx=px(8))
+
+        middle = ttk.Frame(self)
+        middle.pack(fill="both", expand=True, pady=(px(14), 0))
+        middle.rowconfigure(0, weight=1)
+        self.groups = ttk.Treeview(middle, show="tree", style="Side.Treeview", selectmode="browse", height=1)
+        self.groups.column("#0", width=px(134), stretch=False)
+        for i, (name, _) in enumerate(conf.groups):
+            self.groups.insert("", "end", iid=str(i), text=name)
+        self.groups.selection_set("0")
+        self.groups.grid(row=0, column=0, sticky="ns")
+        self.groups.bind("<<TreeviewSelect>>", lambda _: self.groups.selection() and (self.query.set("") if self.query.get() else self.show()))
+
+        self.canvas = tk.Canvas(middle, width=px(WIDTH), height=1, highlightthickness=0, background=theme.BG)
+        self.canvas.grid(row=0, column=1, sticky="ns", padx=(px(12), 0))
+        bar = ttk.Scrollbar(middle, command=self.canvas.yview)
+        bar.grid(row=0, column=2, sticky="ns")
+        self.canvas.configure(yscrollcommand=bar.set)
+        self.canvas.bind("<Configure>", lambda _: self.region())
+        app.root.bind("<MouseWheel>", self.wheel)
+        self.bind("<Destroy>", lambda e: e.widget is self and app.root.unbind("<MouseWheel>"))
         for v in self.vars.values():
             v.trace_add("write", lambda *_: self.update_count())
         self.update_count()
         self.show()
 
     # ---- 畫面
+    def region(self) -> None:
+        box = self.canvas.bbox("all")
+        self.canvas.configure(scrollregion=(0, 0, self.px(WIDTH), max(box[3] if box else 0, self.canvas.winfo_height())),
+                              yscrollincrement=self.px(24))
+
     def wheel(self, e: tk.Event) -> str:
         if self.canvas.bbox("all")[3] > self.canvas.winfo_height():
             self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
@@ -87,39 +91,42 @@ class SettingsWindow:
         q = self.query.get().strip().lower()
         note = ""
         if q:
-            self.groups.selection_clear(0, "end")
+            self.groups.selection_set(())
             items = [i for i in self.conf.items.values() if q in f"{i['label']}{i['key']}{i.get('help', '')}".lower()]
         else:
-            if not self.groups.curselection():
-                self.groups.selection_set(0)
-            group, items = self.conf.groups[self.groups.curselection()[0]]
+            if not self.groups.selection():
+                self.groups.selection_set("0")
+            group, items = self.conf.groups[int(self.groups.selection()[0])]
             if group == gameconf.OTHER:
                 note = "很少用到，或遊戲更新後新增的選項，名稱和設定檔裡相同。不確定用途的話，請保持原樣。"
         self.canvas.delete("all")
         for w in self.canvas.winfo_children():
             w.destroy()
-        px = self.app.px
+        px = self.px
         f = ttk.Frame(self.canvas)
-        f.columnconfigure(0, weight=1, minsize=px(310))
-        f.columnconfigure(1, minsize=px(230))
-        f.columnconfigure(2, minsize=px(90))
+        f.columnconfigure(0, weight=1, minsize=px(280))
+        f.columnconfigure(1, minsize=px(214))
+        f.columnconfigure(2, minsize=px(84))
         if note or not items:
-            ttk.Label(f, text=note or "找不到符合的設定。", style="Dim.TLabel").grid(row=0, columnspan=3, sticky="w", pady=(0, 6))
-        for r, item in enumerate(items, 1):
-            self.row(f, r, item)
-        self.canvas.create_window(0, 0, anchor="nw", window=f, width=px(WIDTH))
+            ttk.Label(f, text=self.th.wrap(note or "找不到符合的設定。", 570), style="Dim.TLabel", justify="left"
+                      ).grid(row=0, columnspan=3, sticky="w", pady=(0, px(8)))
+        for r, item in enumerate(items):
+            self.row(f, 2 * r + 1, item)
+            if r < len(items) - 1:
+                ttk.Frame(f, style="Line.TFrame", height=1).grid(row=2 * r + 2, columnspan=3, sticky="we", pady=px(3))
+        self.canvas.create_window(0, 0, anchor="nw", window=f, width=px(WIDTH - 12))
         f.update_idletasks()
-        self.canvas.configure(scrollregion=(0, 0, px(WIDTH), max(f.winfo_reqheight(), px(430))), yscrollincrement=px(24))
+        self.region()
         self.canvas.yview_moveto(0)
 
     def row(self, f: ttk.Frame, r: int, item: dict) -> None:
         key, var = item["key"], self.vars[item["key"]]
         text = ttk.Frame(f)
-        text.grid(row=r, column=0, sticky="w", pady=5)
-        ttk.Label(text, text=item["label"], wraplength=self.app.px(300), justify="left").grid(sticky="w")
+        text.grid(row=r, column=0, sticky="w", pady=self.px(4))
+        ttk.Label(text, text=self.th.wrap(item["label"], 276, 10), justify="left").grid(sticky="w")
         if item.get("help"):
-            ttk.Label(text, text=item["help"], style="Dim.TLabel", wraplength=self.app.px(300), justify="left").grid(sticky="w")
-        self.field(f, item, var).grid(row=r, column=1, sticky="w", padx=(8, 0), pady=self.app.px(2))
+            ttk.Label(text, text=self.th.wrap(item["help"], 276), style="Dim.TLabel", justify="left").grid(sticky="w")
+        self.field(f, item, var).grid(row=r, column=1, sticky="w", padx=(8, 0), pady=self.px(2))
 
         default = gameconf.display(self.conf.defaults[key]) if key in self.conf.defaults else None
         if default is None or key in gameconf.KEEP or len(default) > 16:
@@ -146,7 +153,7 @@ class SettingsWindow:
             return ttk.Checkbutton(f, text="開啟", variable=var, onvalue="True", offvalue="False")
         if "choices" in item:
             names = dict(item["choices"])
-            box = ttk.Combobox(f, values=list(names.values()), state="readonly", width=24)
+            box = ttk.Combobox(f, values=list(names.values()), state="readonly", width=20)
             box.set(names.get(var.get(), var.get()))
             box.bind("<<ComboboxSelected>>", lambda _: var.set(item["choices"][box.current()][0]))
             box.bind("<MouseWheel>", self.wheel)
@@ -160,7 +167,7 @@ class SettingsWindow:
             ticks = {x: tk.BooleanVar(value=x in on) for x in item["flags"]}
             for c, (x, t) in enumerate(ticks.items()):
                 ttk.Checkbutton(box, text=x, variable=t, command=lambda: var.set(
-                    "(" + ",".join([k for k, v in ticks.items() if v.get()] + extra) + ")")).grid(row=c // 2, column=c % 2, sticky="w", padx=(0, self.app.px(10)))
+                    "(" + ",".join([k for k, v in ticks.items() if v.get()] + extra) + ")")).grid(row=c // 2, column=c % 2, sticky="w", padx=(0, self.px(10)))
             box.ticks = ticks  # 變數沒有人留著就會被回收
             return box
         if "min" in item:
@@ -169,15 +176,21 @@ class SettingsWindow:
                               format="%.1f" if step < 1 else "")
             box.bind("<MouseWheel>", self.wheel)
             return box
-        box = ttk.Entry(f, textvariable=var, width=26)
+        box = ttk.Entry(f, textvariable=var, width=23)
         if key.endswith("Password"):  # 平常遮住，點進去編輯才顯示
             box.configure(show="●")
             box.bind("<FocusIn>", lambda _: box.configure(show=""))
             box.bind("<FocusOut>", lambda _: box.configure(show="●"))
         return box
 
+    saved = False
+
+    def dirty(self) -> int:
+        return sum(v.get().strip() != gameconf.display(self.conf.raw[k]) for k, v in self.vars.items())
+
     def update_count(self) -> None:
-        n = sum(v.get().strip() != gameconf.display(self.conf.raw[k]) for k, v in self.vars.items())
+        n = self.dirty()
+        self.reset.state(["!disabled" if n else "disabled"])
         self.count.configure(text=f"改了 {n} 項，還沒儲存" if n else "倍率類的 1 是原版；要復原單一項目，按「改回預設」。")
 
     # ---- 動作
@@ -187,11 +200,8 @@ class SettingsWindow:
                 self.vars[k].set(v)
         self.show()
 
-    def cancel(self) -> None:
-        if any(v.get().strip() != gameconf.display(self.conf.raw[k]) for k, v in self.vars.items()) and not messagebox.askokcancel(
-                "伺服器設定", "改過的設定還沒儲存，要放棄嗎？", parent=self.win):
-            return
-        self.win.destroy()
+    def leave(self) -> bool:
+        return self.saved or not self.dirty() or messagebox.askokcancel("伺服器設定", "改過的設定還沒儲存，要放棄嗎？", parent=self.app.root)
 
     def save(self) -> None:
         app, conf = self.app, self.conf
@@ -199,19 +209,18 @@ class SettingsWindow:
             changes = conf.changes({k: v.get() for k, v in self.vars.items()})
         except ValueError as e:
             key, why = e.args
-            messagebox.showwarning("伺服器設定", f"「{conf.items[key]['label']}」{why}。", parent=self.win)
+            messagebox.showwarning("伺服器設定", f"「{conf.items[key]['label']}」{why}。", parent=self.app.root)
             return
         if not changes and not self.world_option.get():
-            self.win.destroy()
             return
         mode = changes.get("@Mode", conf.raw["@Mode"])
         if mode == "public" and changes.get("ServerPassword", conf.raw.get("ServerPassword")) == '""' and not messagebox.askokcancel(
                 "伺服器設定", "公開 port 又沒有遊戲密碼，網路上任何人都能進來。確定要這樣設定嗎？",
-                icon="warning", default="cancel", parent=self.win):
+                icon="warning", default="cancel", parent=self.app.root):
             return
         running = app.running
         if running and not messagebox.askokcancel(
-                "伺服器設定", "設定要重新開服才會生效。\n要現在關服、套用設定、再重新開服嗎？線上的玩家會斷線。", parent=self.win):
+                "伺服器設定", "設定要重新開服才會生效。\n要現在關服、套用設定、再重新開服嗎？線上的玩家會斷線。", parent=self.app.root):
             return
         off = self.world_option.get()
 
@@ -226,7 +235,7 @@ class SettingsWindow:
             if not running:
                 app.ui(app.say, "下次開服生效。")
 
-        self.win.destroy()
+        self.saved = True
         app.address = ""
         app.job([["palctl.ps1", "stop"], apply, ["palctl.ps1", "start"]] if running else [apply])
 
@@ -235,11 +244,11 @@ class SettingsWindow:
         return {"True": "開", "False": "關"}.get(v) or dict(self.conf.items[key].get("choices", ())).get(v, v) or "（空白）"
 
 
-def open_settings(app: App) -> None:
+def readable(app: App) -> bool:
     if gameconf.parse(app.server.ini_text()):
-        SettingsWindow(app)
-    else:
-        messagebox.showerror(app.title, f"看不懂設定檔的格式：\n{app.server.ini}\n\n可以從備份還原設定，或把它換成伺服器資料夾裡的 DefaultPalWorldSettings.ini。",
-                             parent=app.root)
-        if os.name == "nt":
-            app.open_folder(app.server.cfg_dir)
+        return True
+    messagebox.showerror(app.title, f"看不懂設定檔的格式：\n{app.server.ini}\n\n可以從備份還原設定，或把它換成伺服器資料夾裡的 DefaultPalWorldSettings.ini。",
+                         parent=app.root)
+    if os.name == "nt":
+        app.open_folder(app.server.cfg_dir)
+    return False

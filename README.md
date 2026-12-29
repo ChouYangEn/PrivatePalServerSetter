@@ -1,16 +1,22 @@
-# 帕魯私人伺服器 PrivatePalServerSetter
+<p align="center"><img src="docs/img/banner.png" alt="帕魯私人伺服器：用自己的電腦開服，朋友一起玩" width="100%"></p>
 
-**把自己的 Windows 電腦變成帕魯（Palworld）私人伺服器：安裝、開服、改設定、備份，都在一個小視窗。**
+<p align="center">
+  <b>把自己的 Windows 電腦變成帕魯（Palworld）私人伺服器。</b><br>
+  不用租伺服器、不用設定路由器、不用打指令，只有你邀請的人連得到。
+</p>
 
-不用租伺服器、不用設定路由器、不用打指令。伺服器只有你邀請的人連得到。
+<p align="center">
+  <a href="https://github.com/ChouYangEn/PrivatePalServerSetter/releases/latest/download/PrivatePalServerSetter-Setup.exe"><img src="docs/img/download.png" alt="下載 Windows 安裝檔" width="270"></a><br>
+  <a href="docs/guide.md">完整教學</a>　·　<a href="docs/join.md">朋友怎麼加入</a>　·　<a href="docs/troubleshooting.md">疑難排解</a>　·　<a href="CHANGELOG.md">更新紀錄</a>
+</p>
 
-<img src="docs/img/main.png" alt="主視窗" width="430">
+<p align="center"><img src="docs/img/main.png" alt="主控台：狀態、連線位址、密碼與活動記錄" width="860"></p>
 
 ## 三步開始
 
-1. **[下載安裝檔](https://github.com/ChouYangEn/PrivatePalServerSetter/releases/latest/download/PrivatePalServerSetter-Setup.exe)**，執行後從開始功能表開啟「帕魯私人伺服器」。
+1. **下載安裝檔並執行**，從開始功能表開啟「帕魯私人伺服器」。
 2. 按 **開始安裝**：自動下載官方伺服器、安裝需要的元件、設定防火牆，並產生密碼。裝完在右下角登入 Tailscale。
-3. 按 **開服**，再按 **邀請朋友**，把訊息傳給朋友。
+3. 按 **開服**，再到 **邀請朋友**，把訊息傳給朋友。
 
 安裝檔沒有數位簽章，Windows 會顯示「Windows 已保護您的電腦」：按「其他資訊」→「仍要執行」。想先確認檔案沒被改過，可以比對 [Releases](https://github.com/ChouYangEn/PrivatePalServerSetter/releases) 裡的 `.sha256`。
 
@@ -26,18 +32,27 @@ Linux（Ubuntu／Debian）也能用，走指令：見 [docs/linux.md](docs/linux
 
 ## 平常怎麼用
 
-| 按鈕 | 做什麼 |
+| 頁面 | 做什麼 |
 |---|---|
-| **開服／關服** | 開服後會顯示連線位址。關掉視窗不會關服，朋友可以繼續玩 |
-| **伺服器設定…** | 經驗值、掉落、死亡懲罰、據點、人數、密碼……有中文說明，不用自己改設定檔 |
-| **模組（測試）…** | 加入、啟用、移除伺服器模組。測試功能，使用前請先備份 |
-| **備份** | 把世界、玩家與設定打包成一個 zip |
-| **開啟備份資料夾** | 直接看到所有備份，要複製到哪裡都可以 |
-| **變更備份位置…** | 選 OneDrive、Google Drive 等同步資料夾，之後的備份就會自動上傳雲端 |
-| **還原備份…** | 回到某一份備份的進度；目前的世界會先另外備份 |
-| **更新伺服器** | 遊戲更新後按一次，先備份再更新 |
+| **主控台** | 開服、關服，複製位址與密碼。關掉視窗不會關服，朋友可以繼續玩 |
+| **伺服器設定** | 經驗值、掉落、死亡懲罰、據點、人數、密碼……有中文說明，不用自己改設定檔 |
+| **備份** | 把世界、玩家與設定打包成一個 zip，也可以回到某一份備份。位置選 OneDrive、Google Drive 等同步資料夾，就會自動上傳雲端 |
+| **邀請朋友** | 產生可以直接傳出去的加入步驟 |
+| **模組** | 加入、啟用、移除伺服器模組。測試功能，使用前請先備份 |
+| **工具** | 遊戲更新後更新伺服器、檢查環境、查看狀態、移除伺服器 |
 
-勾選「關服時順便備份」，每次玩完就會自動留一份。
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/settings.png" alt="伺服器設定頁"></td>
+    <td width="50%"><img src="docs/img/backup.png" alt="備份頁"></td>
+  </tr>
+  <tr>
+    <td align="center">每個選項都有中文說明與預設值</td>
+    <td align="center">選一份備份，就能回到那個時候</td>
+  </tr>
+</table>
+
+在備份頁打開「關服時順便備份」，每次玩完就會自動留一份。
 
 ## 說明文件
 

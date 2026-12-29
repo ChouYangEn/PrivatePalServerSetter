@@ -1,59 +1,93 @@
-"""外觀：深色的遊戲伺服器風格。顏色、字型與 ttk 樣式都在這裡，其他檔案只用樣式名稱。
+"""外觀：顏色、字型、圖示與 ttk 樣式都在這裡，其他檔案只用樣式名稱。
 
-圓角按鈕、卡片、開關是啟動時依螢幕縮放畫出來的底圖（只用標準函式庫），所以不需要另外附圖檔。
+圓角的按鈕、卡片、開關是啟動時依螢幕縮放畫出來的底圖；圖示存成 120x120 的透明度，用到時才縮成需要的大小並上色。
+主視覺與圖示由 packaging/art/make_art.js 產生。
 """
 from __future__ import annotations
 
+import base64
+import json
 import os
+import re
 import struct
 import tkinter as tk
 import zlib
+from functools import lru_cache
 from pathlib import Path
+from tkinter import font as tkfont
 from tkinter import ttk
-from tkinter.font import nametofont
 from typing import Callable
 
-FONT = "Microsoft JhengHei UI"
-MONO = "Consolas"
-BG, CARD, FIELD, LINE = "#0e151d", "#172230", "#0b1118", "#2b3b4d"
-TEXT, GREY, ACCENT = "#e6edf3", "#93a4b5", "#3ec6e0"
-GREEN, RED, AMBER = "#3ddc84", "#ff7b72", "#ffb84d"
-SELECT = "#1d4a5c"
+FONT, MONO, LATIN = "Microsoft JhengHei UI", "Consolas", "Segoe UI"
+BG, SIDE, CARD, HOVER, FIELD, LINE = "#0d141d", "#090f16", "#151f2b", "#1d2a39", "#0a1119", "#253445"
+TEXT, GREY, FAINT, ACCENT = "#eaf1f6", "#8fa1b2", "#566576", "#4fd8c4"
+GREEN, RED, AMBER = "#4fe08f", "#ff7f76", "#ffc46b"
+SELECT = "#1b4149"
+ASSETS = Path(__file__).resolve().parent / "assets"
 
 
-def _rgb(color: str) -> tuple[int, ...]:
+# ---- 畫圖
+def rgb(color: str) -> tuple[int, ...]:
     return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def _png(w: int, h: int, behind: str, layers: list[tuple], wide: int = 0, tall: int = 0) -> bytes:
-    """在底色上由下往上疊圓角矩形 (x0, y0, x1, y1, 半徑, 顏色)，輸出去鋸齒的 PNG。
+def _encode(w: int, rows: list[bytes], alpha: bool) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    wide、tall 把正中間的一行一列再重複幾次：ttk 用拼貼的方式鋪滿元件，底圖大一點、不透明，重畫才快。
+    head = struct.pack(">IIBBBBB", w, len(rows), 8, 6 if alpha else 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + r for r in rows))) + chunk(b"IEND", b"")
+
+
+def rounded(w: int, h: int, behind: str | None, layers: list[tuple], wide: int = 0, tall: int = 0) -> bytes:
+    """由下往上疊圓角矩形 (x0, y0, x1, y1, 半徑, 顏色)，輸出去鋸齒的 PNG；behind 是底色，None 表示透明。
+
+    顏色寫成 "#上>#下" 是漸層。wide、tall 把正中間的一行一列再重複幾次：ttk 用拼貼的方式鋪滿元件，底圖大一點重畫才快。
     """
-    boxes = [((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 - r, (y1 - y0) / 2 - r, r, _rgb(c)) for x0, y0, x1, y1, r, c in layers]
+    boxes = []
+    for x0, y0, x1, y1, r, c in layers:
+        top, _, bottom = c.partition(">")
+        boxes.append(((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 - r, (y1 - y0) / 2 - r, r, rgb(top), rgb(bottom or top)))
     rows = []
     for y in range(h):
         row = []
         for x in range(w):
-            color: tuple[float, ...] = _rgb(behind)
-            for cx, cy, hx, hy, r, fill in boxes:
+            color: tuple[float, ...] = rgb(behind) if behind else (0, 0, 0)
+            alpha = 1.0 if behind else 0.0
+            for cx, cy, hx, hy, r, top_c, bottom_c in boxes:
                 dx, dy = abs(x + .5 - cx) - hx, abs(y + .5 - cy) - hy
-                d = (max(dx, 0) ** 2 + max(dy, 0) ** 2) ** .5 + min(max(dx, dy), 0) - r
-                a = min(max(.5 - d, 0), 1)  # 這個圖形蓋住這一點的比例
-                color = tuple(n * a + o * (1 - a) for n, o in zip(fill, color))
-            row.append(bytes(round(c) for c in color))
+                a = min(max(.5 - ((max(dx, 0) ** 2 + max(dy, 0) ** 2) ** .5 + min(max(dx, dy), 0) - r), 0), 1)  # 蓋住這一點的比例
+                if a:
+                    t, out = y / h, a + alpha * (1 - a)
+                    color = tuple(((p + (q - p) * t) * a + o * alpha * (1 - a)) / out for p, q, o in zip(top_c, bottom_c, color))
+                    alpha = out
+            row.append(bytes(round(c) for c in color) + (b"" if behind else bytes((round(alpha * 255),))))
         m = w // 2
-        rows.append(b"\0" + b"".join(row[:m]) + row[m] * wide + b"".join(row[m:]))
+        rows.append(b"".join(row[:m]) + row[m] * wide + b"".join(row[m:]))
     rows[h // 2:h // 2] = [rows[h // 2]] * tall
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w + wide, h + tall, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
+    return _encode(w + wide, rows, not behind)
 
 
-def icon(path: Path, size: int) -> bytes | None:
+@lru_cache(maxsize=1)
+def _icons() -> tuple[int, dict[str, str]]:
+    data = json.loads((ASSETS / "icons.json").read_text(encoding="utf-8"))
+    return data["size"], data["icons"]
+
+
+@lru_cache(maxsize=None)
+def _icon_png(name: str, n: int, color: str) -> bytes:
+    size, icons = _icons()
+    mask = zlib.decompress(base64.b64decode(icons[name]))
+    edge = [round(i * size / n) for i in range(n + 1)]
+    fill = bytes(rgb(color))
+    rows = []
+    for y0, y1 in zip(edge, edge[1:]):
+        lines = [mask[y * size:(y + 1) * size] for y in range(y0, y1)]
+        rows.append(b"".join(fill + bytes((sum(sum(line[x0:x1]) for line in lines) // ((x1 - x0) * (y1 - y0)),)) for x0, x1 in zip(edge, edge[1:])))
+    return _encode(n, rows, True)
+
+
+def ico_png(path: Path, size: int) -> bytes | None:
     """從 .ico 取出最接近 size 的 PNG。"""
     try:
         data = path.read_bytes()
@@ -64,126 +98,178 @@ def icon(path: Path, size: int) -> bytes | None:
     return data[best[7]:best[7] + best[6]] if best else None
 
 
-def apply(root: tk.Tk, px: Callable[[int], int]) -> None:
-    """設定整個程式的樣式；要在建立任何元件之前呼叫。"""
-    root.configure(background=BG)
-    for name in ("TkDefaultFont", "TkTextFont"):  # 輸入欄不吃 Style 的字型
-        nametofont(name).configure(family=FONT, size=10)
-    for option, value in (("*TCombobox*Listbox.background", FIELD), ("*TCombobox*Listbox.foreground", TEXT),
-                          ("*TCombobox*Listbox.selectBackground", SELECT), ("*TCombobox*Listbox.selectForeground", TEXT),
-                          ("*Menu.background", CARD), ("*Menu.foreground", TEXT), ("*Menu.activeBackground", SELECT),
-                          ("*Menu.activeForeground", TEXT), ("*Menu.borderWidth", 0), ("*Toplevel.background", BG)):
-        root.option_add(option, value)
+# ---- 樣式
+class Theme:
+    """每個主視窗一份；圖片要有人留著，否則會被回收。"""
 
-    st = ttk.Style(root)
-    st.theme_use("clam")
-    images = root.theme_images = []  # 沒有人留著就會被回收
+    def __init__(self, root: tk.Tk, px: Callable[[int], int]) -> None:
+        self.root, self.px = root, px
+        self.images: dict[object, tk.PhotoImage] = {}
+        self.fonts: dict[int, tkfont.Font] = {}
+        root.configure(background=BG)
+        for name in ("TkDefaultFont", "TkTextFont"):  # 輸入欄不吃 Style 的字型
+            tkfont.nametofont(name).configure(family=FONT, size=10)
+        for option, value in (("*TCombobox*Listbox.background", FIELD), ("*TCombobox*Listbox.foreground", TEXT),
+                              ("*TCombobox*Listbox.selectBackground", SELECT), ("*TCombobox*Listbox.selectForeground", TEXT),
+                              ("*Menu.background", CARD), ("*Menu.foreground", TEXT), ("*Menu.activeBackground", SELECT),
+                              ("*Menu.activeForeground", TEXT), ("*Menu.borderWidth", 0)):
+            root.option_add(option, value)
+        self.style = ttk.Style(root)
+        self.style.theme_use("clam")
+        self._styles()
 
-    def image(w: int, h: int, behind: str, *layers: tuple, wide: int = 0, tall: int = 0) -> tk.PhotoImage:
-        data = _png(px(w), px(h), behind, [(*(px(n) for n in x[:5]), x[5]) for x in layers], px(wide), px(tall))
-        images.append(tk.PhotoImage(master=root, data=data))
-        return images[-1]
+    def photo(self, key: object, data: Callable[[], bytes]) -> tk.PhotoImage:
+        if key not in self.images:
+            self.images[key] = tk.PhotoImage(master=self.root, data=data())
+        return self.images[key]
 
-    def box(behind: str, fill: str, line: str, r: int = 6, wide: int = 120, tall: int = 8) -> tk.PhotoImage:
+    def icon(self, name: str, size: int = 18, color: str = TEXT) -> tk.PhotoImage:
+        n = self.px(size)
+        return self.photo(("icon", name, n, color), lambda: _icon_png(name, n, color))
+
+    def shape(self, w: int, h: int, behind: str | None, *layers: tuple, wide: int = 0, tall: int = 0) -> tk.PhotoImage:
+        px = self.px
+        return self.photo(("shape", w, h, behind, layers, wide, tall), lambda: rounded(
+            px(w), px(h), behind, [(*(px(n) for n in x[:5]), x[5]) for x in layers], px(wide), px(tall)))
+
+    def box(self, behind: str | None, fill: str, line: str, r: int = 7, wide: int = 120, tall: int = 8) -> tk.PhotoImage:
         n = 2 * r + 2
-        return image(n, n, behind, (0, 0, n, n, r, line), (1, 1, n - 1, n - 1, r - 1, fill), wide=wide, tall=tall)
+        return self.shape(n, n, behind, (0, 0, n, n, r, line), (1, 1, n - 1, n - 1, r - 1, fill), wide=wide, tall=tall)
 
-    def element(name: str, normal: tk.PhotoImage, *states: tuple, border: int = 6, padding: tuple = (0,)) -> None:
-        st.element_create(name, "image", normal, *states, border=px(border), padding=[px(n) for n in padding], width=px(2 * border), height=px(2 * border),
-                          sticky="nswe")
+    def wrap(self, text: str, width: int, size: int = 9) -> str:
+        """自己斷行：Tk 只會在空白處斷，中英混排會斷得很難看。英文單字不拆開，標點不放在行首。"""
+        font = self.fonts.setdefault(size, tkfont.Font(root=self.root, family=FONT, size=size))
+        lines, limit = [""], self.px(width)
+        for token in re.findall(r"\n|(?:[!-~]+ ?|.)[，。、；：？！）」…]*", text):
+            if token == "\n":
+                lines.append("")
+            elif font.measure((lines[-1] + token).rstrip()) <= limit or not lines[-1]:
+                lines[-1] += token
+            else:
+                lines.append(token.lstrip())
+        return "\n".join(line.rstrip() for line in lines)
 
-    st.configure(".", font=(FONT, 10), background=BG, foreground=TEXT, bordercolor=LINE, lightcolor=BG, darkcolor=BG,
-                 troughcolor=FIELD, fieldbackground=FIELD, insertcolor=TEXT, selectbackground=SELECT, selectforeground=TEXT,
-                 arrowcolor=GREY, focuscolor=ACCENT)
-    st.map(".", foreground=[("disabled", "#5d6c7b")])
+    def hero(self) -> tk.PhotoImage:
+        """主視覺：挑不小於目前縮放的那一張。"""
+        sizes = sorted(int(p.stem.split("-")[1]) for p in ASSETS.glob("hero-*.png"))
+        size = next((s for s in sizes if s >= self.px(100)), sizes[-1])
+        return self.photo("hero", (ASSETS / f"hero-{size}.png").read_bytes)
 
-    # 文字
-    for name, options in (("Dim", {"foreground": GREY, "font": (FONT, 9)}), ("State", {"font": (FONT, 14, "bold")}),
-                          ("Link", {"foreground": ACCENT, "font": (FONT, 9, "underline")})):
-        st.configure(f"{name}.TLabel", **options)
-    for name in ("Card.TLabel", "Card.Dim.TLabel", "Card.State.TLabel", "Card.TRadiobutton", "Inner.TFrame"):
-        st.configure(name, background=CARD)
+    def _element(self, name: str, normal: tk.PhotoImage, *states: tuple, border: int = 7, padding: tuple = (0,)) -> None:
+        px = self.px
+        self.style.element_create(name, "image", normal, *states, border=px(border), padding=[px(n) for n in padding],
+                                  width=px(2 * border), height=px(2 * border), sticky="nswe")
 
-    # 卡片與狀態標籤
-    element("Card.box", box(BG, CARD, LINE, 10, 300, 100), border=10)
-    st.layout("Card.TFrame", [("Card.box", {"sticky": "nswe"})])
-    for name, fill, text in (("On", "#12402a", GREEN), ("Off", "#263442", GREY)):
-        element(f"{name}.pill", image(22, 22, CARD, (0, 0, 22, 22, 11, fill), wide=40), border=10)
-        st.layout(f"{name}.Pill.TLabel", [(f"{name}.pill", {"sticky": "nswe", "children": [
-            ("Label.padding", {"sticky": "nswe", "children": [("Label.label", {"sticky": "nswe"})]})]})])
-        st.configure(f"{name}.Pill.TLabel", background=CARD, foreground=text, font=("Segoe UI", 9, "bold"), padding=(px(12), px(3)))
+    def _styles(self) -> None:
+        st, px, box = self.style, self.px, self.box
+        fill = {"sticky": "nswe"}
+        grow = {"expand": "1", "sticky": "nswe"}
+        st.configure(".", font=(FONT, 10), background=BG, foreground=TEXT, bordercolor=LINE, lightcolor=BG, darkcolor=BG,
+                     troughcolor=FIELD, fieldbackground=FIELD, insertcolor=TEXT, selectbackground=SELECT, selectforeground=TEXT,
+                     arrowcolor=GREY, focuscolor=ACCENT)
+        st.map(".", foreground=[("disabled", FAINT)])
 
-    # 按鈕：一般、卡片上、主要（儲存）、開服、關服
-    for name, on, fill, hover, line, text in (
-            ("", BG, "#1e2c3b", "#29405a", LINE, TEXT), ("Card.", CARD, "#22334a", "#2d4663", "#34485e", TEXT),
-            ("Accent.", BG, "#17647a", "#1d7d98", "#2590ad", "#ffffff"), ("Go.", BG, "#2fbf71", "#45d687", "#45d687", "#04210f"),
-            ("Stop.", BG, "#b93a36", "#d14b46", "#d9605b", "#ffffff")):
-        element(f"{name}Btn", box(on, fill, line), ("disabled", box(on, "#151e28", "#212d3a")), ("pressed", box(on, fill, ACCENT)),
-                ("active", box(on, hover, line)), ("focus", box(on, fill, ACCENT)))
-        st.layout(f"{name}TButton", [(f"{name}Btn", {"sticky": "nswe", "children": [
-            ("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})]})])
-        big = name in ("Go.", "Stop.")
-        st.configure(f"{name}TButton", foreground=text, anchor="center", font=(FONT, 14 if big else 10, "bold" if big else "normal"),
-                     padding=(px(12), px(8 if big else 5)))
-        st.map(f"{name}TButton", foreground=[("disabled", "#5d6c7b")])
+        # 文字：前面加 Card.、Side. 就是放在卡片、側邊欄上的版本
+        for name, options in (("Dim", {"foreground": GREY, "font": (FONT, 9)}), ("Title", {"font": (FONT, 18, "bold")}),
+                              ("Head", {"font": (FONT, 11, "bold")}), ("Link", {"foreground": ACCENT, "font": (FONT, 9)}),
+                              ("Value", {"font": (MONO, 12, "bold")}), ("Badge", {"foreground": ACCENT, "font": (LATIN, 13, "bold")})):
+            for on, color in (("", BG), ("Card.", CARD), ("Side.", SIDE), ("Hot.", HOVER)):
+                st.configure(f"{on}{name}.TLabel", background=color, **options)
+        for on, color in (("Card.", CARD), ("Side.", SIDE), ("Hot.", HOVER)):
+            st.configure(f"{on}TLabel", background=color)
+            st.configure(f"{on}Flat.TFrame", background=color)
+        st.configure("Line.TFrame", background="#17222e")
 
-    # 輸入欄
-    for name, on in (("", BG), ("Card.", CARD)):
-        element(f"{name}Fld", box(on, FIELD, LINE, 5), ("focus", box(on, FIELD, ACCENT, 5)), border=5)
-        st.layout(f"{name}TEntry", [(f"{name}Fld", {"sticky": "nswe", "children": [
-            ("Entry.padding", {"sticky": "nswe", "children": [("Entry.textarea", {"sticky": "nswe"})]})]})])
-        element(f"{name}PickFld", box(on, FIELD, LINE, 5), ("focus", box(on, FIELD, ACCENT, 5)), border=5, padding=(0, 1, 7, 1))
-        st.layout(f"{name}TCombobox", [(f"{name}PickFld", {"sticky": "nswe", "children": [
-            ("Combobox.downarrow", {"side": "right", "sticky": "ns"}),
-            ("Combobox.padding", {"expand": "1", "sticky": "nswe", "children": [("Combobox.textarea", {"sticky": "nswe"})]})]})])
-        st.layout(f"{name}TSpinbox", [(f"{name}PickFld", {"sticky": "nswe", "children": [
-            ("null", {"side": "right", "sticky": "", "children": [("Spinbox.uparrow", {"side": "top", "sticky": "e"}),
-                                                                  ("Spinbox.downarrow", {"side": "bottom", "sticky": "e"})]}),
-            ("Spinbox.padding", {"expand": "1", "sticky": "nswe", "children": [("Spinbox.textarea", {"sticky": "nswe"})]})]})])
-    for name in ("TEntry", "TCombobox", "TSpinbox"):
-        st.configure(name, padding=(px(8), px(5)), background=FIELD, bordercolor=FIELD, lightcolor=FIELD, darkcolor=FIELD,
-                     arrowsize=px(12 if name == "TCombobox" else 9))
-        st.map(name, background=[], foreground=[("disabled", "#5d6c7b")], arrowcolor=[("active", ACCENT)],
-               fieldbackground=[("readonly", FIELD)], selectbackground=[("!focus", FIELD)] if name == "TCombobox" else [])
+        # 卡片
+        self._element("Card.box", box(BG, CARD, LINE, 10, 300, 100), border=10)
+        self._element("Hot.box", box(BG, HOVER, ACCENT, 10, 300, 100), border=10)
+        for name in ("Card", "Hot"):
+            st.layout(f"{name}.TFrame", [(f"{name}.box", fill)])
 
-    # 開關與單選
-    def switch(track: str, knob: str, on: bool) -> tk.PhotoImage:
-        x = 17 if on else 3
-        return image(38, 20, BG, (0, 1, 32, 19, 9, track), (x, 4, x + 12, 16, 6, knob))  # 右邊留 6 當作和文字的間隔
+        # 按鈕：一般、卡片上、主要
+        for name, on, normal, hover, line, text in (
+                ("", BG, "#1a2634", "#243447", LINE, TEXT), ("Card.", CARD, "#1f2d3d", "#2a3c50", "#2c3e51", TEXT),
+                ("Accent.", BG, "#1f8f83", "#27a99b", "#36b9aa", "#ffffff"), ("CardAccent.", CARD, "#1f8f83", "#27a99b", "#36b9aa", "#ffffff")):
+            self._element(f"{name}Btn", box(on, normal, line), ("disabled", box(on, "#131c26", "#1c2835")), ("pressed", box(on, normal, ACCENT)),
+                          ("active", box(on, hover, line)), ("focus", box(on, normal, ACCENT)))
+            st.layout(f"{name}TButton", [(f"{name}Btn", {**fill, "children": [("Button.padding", {**fill, "children": [("Button.label", fill)]})]})])
+            st.configure(f"{name}TButton", foreground=text, background=normal, anchor="center", padding=(px(14), px(6)))
+            st.map(f"{name}TButton", foreground=[("disabled", FAINT)], background=[])
+        st.configure("Tile.TButton", padding=(px(8), px(10)))
+        st.layout("Tile.TButton", st.layout("TButton"))
 
-    st.element_create("Switch", "image", switch("#33465a", "#b7c4d0", False), ("selected", switch(ACCENT, "#06222b", True)), sticky="")
-    dot = ((0, 1, 18, 19, 9, "#4a6078"), (2, 3, 16, 17, 7, FIELD))
-    st.element_create("Dot", "image", image(24, 20, CARD, *dot),
-                      ("selected", image(24, 20, CARD, (0, 1, 18, 19, 9, ACCENT), dot[1], (5, 6, 13, 14, 4, ACCENT))), sticky="")
-    for name, mark in (("TCheckbutton", "Switch"), ("TRadiobutton", "Dot")):
-        st.layout(name, [("Checkbutton.padding", {"sticky": "nswe", "children": [
-            (mark, {"side": "left", "sticky": ""}), ("Checkbutton.label", {"side": "left", "sticky": "nswe"})]})])
-        st.configure(name, padding=(0, px(2)))
-        st.map(name, background=[], foreground=[("focus", "#ffffff"), ("active", ACCENT)])
-    st.configure("Warn.TCheckbutton", foreground=AMBER)
+        # 圖示按鈕與側邊選單
+        n = 30
+        self._element("Icon.btn", box(CARD, CARD, CARD), ("active", box(CARD, "#26374a", "#26374a")), ("focus", box(CARD, CARD, LINE)))
+        side = self.shape(n, n, SIDE, (0, 0, n, n, 8, SIDE), wide=100, tall=4)
+        chosen = self.shape(n, n, SIDE, (0, 0, n, n, 8, "#152a33"), (0, 7, 3, n - 7, 1, ACCENT), wide=100, tall=4)
+        self._element("Nav.btn", side, ("selected", chosen), ("active", self.shape(n, n, SIDE, (0, 0, n, n, 8, "#131d28"), wide=100, tall=4)), border=9)
+        for name, pad in (("Icon", (px(5), px(5))), ("Nav", (px(14), px(9)))):
+            st.layout(f"{name}.TButton", [(f"{name}.btn", {**fill, "children": [("Button.padding", {**fill, "children": [("Button.label", fill)]})]})])
+            st.configure(f"{name}.TButton", padding=pad)
+        st.configure("Nav.TButton", anchor="w", foreground=GREY, font=(FONT, 11))
+        st.map("Nav.TButton", foreground=[("selected", "#ffffff"), ("active", TEXT)])
 
-    # 清單、捲軸、進度
-    st.configure("Treeview", background=FIELD, fieldbackground=FIELD, foreground=TEXT, bordercolor=LINE, rowheight=px(30))
-    st.map("Treeview", background=[("selected", SELECT)], foreground=[])
-    st.configure("Treeview.Heading", background=CARD, foreground=GREY, relief="flat", padding=(px(6), px(4)))
-    st.map("Treeview.Heading", background=[("active", CARD)])
-    st.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
-        ("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
-    st.configure("Vertical.TScrollbar", background="#33465a", troughcolor=BG, bordercolor=BG, lightcolor="#33465a",
-                 darkcolor="#33465a", gripcount=0, arrowsize=px(10))
-    st.map("Vertical.TScrollbar", background=[("active", ACCENT), ("disabled", BG)], lightcolor=[("disabled", BG)],
-           darkcolor=[("disabled", BG)])
-    st.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=FIELD, bordercolor=FIELD, lightcolor=ACCENT,
-                 darkcolor=ACCENT, thickness=px(4))
+        # 輸入欄
+        for name, on in (("", BG), ("Card.", CARD)):
+            states = box(on, FIELD, LINE, 6), ("focus", box(on, FIELD, ACCENT, 6))
+            self._element(f"{name}Fld", *states, border=6)
+            self._element(f"{name}Pick", *states, border=6, padding=(0, 1, 8, 1))
+            st.layout(f"{name}TEntry", [(f"{name}Fld", {**fill, "children": [("Entry.padding", {**fill, "children": [("Entry.textarea", fill)]})]})])
+            st.layout(f"{name}TCombobox", [(f"{name}Pick", {**fill, "children": [
+                ("Combobox.downarrow", {"side": "right", "sticky": "ns"}),
+                ("Combobox.padding", {**grow, "children": [("Combobox.textarea", fill)]})]})])
+            st.layout(f"{name}TSpinbox", [(f"{name}Pick", {**fill, "children": [
+                ("null", {"side": "right", "sticky": "", "children": [("Spinbox.uparrow", {"side": "top", "sticky": "e"}),
+                                                                      ("Spinbox.downarrow", {"side": "bottom", "sticky": "e"})]}),
+                ("Spinbox.padding", {**grow, "children": [("Spinbox.textarea", fill)]})]})])
+        for name in ("TEntry", "TCombobox", "TSpinbox"):
+            st.configure(name, padding=(px(9), px(5)), background=FIELD, bordercolor=FIELD, lightcolor=FIELD, darkcolor=FIELD,
+                         arrowsize=px(12 if name == "TCombobox" else 11))
+            st.map(name, background=[], foreground=[("disabled", FAINT)], arrowcolor=[("active", ACCENT)],
+                   fieldbackground=[("readonly", FIELD)], selectbackground=[("!focus", FIELD)] if name == "TCombobox" else [])
+
+        # 開關、二選一的大選項
+        def switch(on: str, track: str, knob: str, x: int) -> tk.PhotoImage:
+            return self.shape(44, 20, on, (0, 1, 34, 19, 9, track), (x, 4, x + 12, 16, 6, knob))  # 右邊的空白是和文字的間隔
+
+        for name, on in (("", BG), ("Card.", CARD)):
+            st.element_create(f"{name}Switch", "image", switch(on, "#304254", "#a9b8c6", 3), ("selected", switch(on, ACCENT, "#06231f", 19)), sticky="")
+            st.layout(f"{name}TCheckbutton", [("Checkbutton.padding", {**fill, "children": [
+                (f"{name}Switch", {"side": "left", "sticky": ""}), ("Checkbutton.label", {"side": "left", "sticky": "nswe"})]})])
+            st.configure(f"{name}TCheckbutton", padding=(0, px(2)), background=on)
+            st.map(f"{name}TCheckbutton", background=[], foreground=[("disabled", FAINT), ("active", ACCENT)])
+        st.configure("Warn.TCheckbutton", foreground=AMBER)
+        self._element("Choice.box", box(CARD, FIELD, LINE, 8), ("selected", box(CARD, "#12302f", ACCENT, 8)), ("active", box(CARD, "#0f1924", "#3a5068", 8)), border=8)
+        st.layout("Choice.TRadiobutton", [("Choice.box", {**fill, "children": [("Radiobutton.padding", {**fill, "children": [("Radiobutton.label", fill)]})]})])
+        st.configure("Choice.TRadiobutton", padding=(px(14), px(8)), anchor="w")
+        st.map("Choice.TRadiobutton", background=[], foreground=[("selected", "#ffffff"), ("!selected", GREY)])
+
+        # 清單、捲軸、進度
+        for name, on in (("Treeview", CARD), ("Side.Treeview", BG)):
+            st.layout(name, [("Treeview.padding", {**fill, "children": [("Treeview.treearea", fill)]})])
+            st.configure(name, background=on, fieldbackground=on, foreground=TEXT, borderwidth=0, padding=0, rowheight=px(34))
+            st.map(name, background=[("selected", "#1c3a42" if on == CARD else "#152a33")], foreground=[])
+        st.configure("Side.Treeview", foreground=GREY, indent=0)
+        st.map("Side.Treeview", foreground=[("selected", "#ffffff")])
+        st.layout("Side.Treeview.Item", [("Treeitem.padding", {**fill, "children": [("Treeitem.text", {"side": "left", "sticky": "w"})]})])
+        st.configure("Side.Treeview.Item", padding=(px(12), 0))
+        st.configure("Treeview.Heading", background=CARD, foreground=GREY, relief="flat", borderwidth=0, font=(FONT, 9), padding=(px(8), px(5)))
+        st.configure("Treeview.Cell", padding=(px(8), 0))
+        st.map("Treeview.Heading", background=[("active", CARD)])
+        st.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [("Vertical.Scrollbar.thumb", grow)]})])
+        st.configure("Vertical.TScrollbar", background="#2b3b4c", troughcolor=BG, bordercolor=BG, lightcolor="#2b3b4c",
+                     darkcolor="#2b3b4c", gripcount=0, arrowsize=px(8))
+        off = [("disabled", BG)]
+        st.map("Vertical.TScrollbar", background=[*off, ("active", "#3f566d")], lightcolor=off, darkcolor=off)
+        st.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=SIDE, bordercolor=SIDE, lightcolor=ACCENT,
+                     darkcolor=ACCENT, thickness=px(3))
 
 
 def plain(widget: tk.Widget, **kw) -> tk.Widget:
-    """替不吃 ttk 樣式的 Text、Listbox 上色。"""
-    options = {"background": FIELD, "foreground": TEXT, "relief": "flat", "borderwidth": 0, "highlightthickness": 1,
-               "highlightbackground": LINE, "highlightcolor": LINE, "selectbackground": SELECT, "selectforeground": TEXT, **kw}
-    widget.configure(options)
-    if isinstance(widget, tk.Text):
-        widget.configure(insertbackground=TEXT)
+    """替不吃 ttk 樣式的 Text 上色。"""
+    widget.configure({"background": CARD, "foreground": TEXT, "relief": "flat", "borderwidth": 0, "highlightthickness": 0,
+                      "selectbackground": SELECT, "selectforeground": TEXT, "insertbackground": TEXT, **kw})
     return widget
 
 
@@ -195,37 +281,9 @@ def dark_title(window: tk.Misc) -> None:
 
     window.update_idletasks()
     hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
-    r, g, b = _rgb(BG)
+    r, g, b = rgb(SIDE)
     for attribute, value in ((20, 1), (35, r | g << 8 | b << 16)):  # 深色標題列（Windows 10 20H1 起）、標題列顏色（Windows 11）
         try:
             ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(ctypes.c_int(value)), 4)
         except (AttributeError, OSError):
             return
-
-
-class Header(tk.Canvas):
-    """最上面的橫幅：漸層底、圖示、標題、版本。"""
-
-    def __init__(self, root: tk.Tk, px: Callable[[int], int], title: str, version: str, ico: Path) -> None:
-        super().__init__(root, height=px(58), width=1, highlightthickness=0, background=BG)
-        self.px, self.title, self.version = px, title, version
-        data = icon(ico, px(32))
-        self.logo = tk.PhotoImage(master=root, data=data) if data else None
-        self.bind("<Configure>", self.draw)
-
-    def draw(self, e: tk.Event) -> None:
-        self.delete("all")
-        px, w, h = self.px, e.width, e.height
-        left, right = _rgb("#17647a"), _rgb(BG)
-        step = max(1, w // 120)
-        for x in range(0, w, step):
-            t = min(1.0, x / (w * .85))
-            self.create_rectangle(x, 0, x + step, h, width=0, fill="#%02x%02x%02x" % tuple(round(a + (b - a) * t) for a, b in zip(left, right)))
-        self.create_rectangle(0, h - px(2), w, h, width=0, fill=ACCENT)
-        x = px(18)
-        if self.logo:
-            self.create_image(x, h // 2, anchor="w", image=self.logo)
-            x += self.logo.width() + px(12)
-        self.create_text(x, h // 2 - px(9), anchor="w", text=self.title, fill="#ffffff", font=(FONT, 15, "bold"))
-        self.create_text(x, h // 2 + px(15), anchor="w", text="PALWORLD  DEDICATED  SERVER", fill="#a9dbe8", font=("Segoe UI", 8, "bold"))
-        self.create_text(w - px(18), h // 2, anchor="e", text=f"v{self.version}", fill=GREY, font=("Segoe UI", 9))

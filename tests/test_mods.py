@@ -131,7 +131,8 @@ class ModsTest(unittest.TestCase):
         two = package(self.tmp / "src2", "Two")
 
         def use(a) -> None:
-            w = mods_ui.ModsWindow(a)
+            a.go("mods")
+            w = a.page
             w.conf.add(mods.find_mods(two))
             with mock.patch.object(mods_ui.filedialog, "askdirectory", return_value=str(src)):
                 w.add_folder()

@@ -7,17 +7,20 @@
 | 路徑 | 內容 |
 |---|---|
 | `launcher.pyw` | 主程式入口（記錄檔、只開一份） |
-| `palsetter/app.py` | 主視窗（tkinter） |
-| `palsetter/theme.py` | 外觀：顏色、字型、ttk 樣式，所有視窗共用 |
+| `palsetter/app.py` | 主視窗（tkinter）：側邊選單、頁面切換、背景工作 |
+| `palsetter/pages.py` | 安裝、主控台、備份、邀請朋友、工具這幾頁 |
+| `palsetter/widgets.py` | 共用元件：主視覺、可以點的卡片、頁首 |
+| `palsetter/theme.py` | 外觀：顏色、字型、圖示、ttk 樣式 |
 | `palsetter/core.py` | 視窗背後的邏輯：路徑、狀態、呼叫腳本；不碰介面，可單獨測試 |
-| `palsetter/settings_ui.py` | 「伺服器設定」視窗 |
-| `palsetter/mods_ui.py`、`mods.py` | 「模組」視窗，以及讀寫 `PalModSettings.ini`、`Info.json` |
+| `palsetter/settings_ui.py` | 「伺服器設定」頁 |
+| `palsetter/mods_ui.py`、`mods.py` | 「模組」頁，以及讀寫 `PalModSettings.ini`、`Info.json` |
 | `palsetter/gameconf.py` | 讀寫 `PalWorldSettings.ini`；不碰介面，可單獨測試 |
 | `palsetter/settings.json` | 設定的分類、中文名稱、說明、範圍與「快速套用」的內容 |
 | `scripts/*.ps1` | 真正動到系統的事：安裝、開關服、備份、還原、防火牆。可以脫離視窗單獨使用 |
 | `scripts/admin.ps1` | 唯一需要系統管理員的腳本 |
 | `linux/` | Linux 版指令腳本 |
 | `packaging/` | 安裝檔：`build.ps1`（建置）、`app.iss`（Inno Setup）、`smoke_test.ps1`（試裝） |
+| `packaging/art/` | 主視覺（`scene.html`，程式畫的）與 [Lucide](https://lucide.dev) 圖示；`make_art.js` 產生 `palsetter/assets/` |
 | `tests/` | `python -m unittest` |
 
 只用 Python 標準函式庫，不需要安裝套件。`.ps1` 必須存成 **UTF-8 with BOM**，否則 Windows PowerShell 5.1 會把中文讀成亂碼（有測試檢查）。

@@ -1,0 +1,88 @@
+"""主視窗：每一頁都打得開，工作進行中與結束後的狀態正確。"""
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from palsetter import app, core, theme
+
+from . import window
+from .test_gameconf import make_server
+
+
+class AppTest(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.base = Path(d.name)
+
+    def test_icons_and_art_exist(self):
+        """程式裡用到的圖示都在 icons.json；主視覺各種縮放都有。"""
+        used = set()
+        for f in ("app", "pages", "widgets", "settings_ui", "mods_ui"):
+            text = (core.ROOT / "palsetter" / f"{f}.py").read_text(encoding="utf-8")
+            used |= set(re.findall(r'\bicon(?:_button)?\((?:\w+, )?"([a-z0-9-]+)"', text)) | set(re.findall(r'"icon": "([a-z0-9-]+)"', text))
+        used |= {icon for _, _, icon, _ in app.NAV}
+        self.assertGreater(len(used), 10)
+        self.assertEqual(used - set(theme._icons()[1]), set())
+        self.assertEqual(sorted(p.name for p in theme.ASSETS.glob("hero-*.png")), [f"hero-{n}.png" for n in (100, 125, 150, 200, 300)])
+
+    def test_pages(self):
+        s = make_server(self.base)
+        seen = []
+
+        def use(a) -> None:
+            for name, *_ in app.NAV:
+                a.go(name)
+                a.root.update()
+                seen.append((name, a.page.winfo_ismapped(), a.nav[name].instate(["selected"])))
+            a.go("settings")
+            a.page.vars["ExpRate"].set("3")
+            with mock.patch("tkinter.messagebox.askokcancel", return_value=False):  # 還沒儲存：可以選擇留下來
+                a.go("home")
+            seen.append(type(a.page).__name__)
+            with mock.patch("tkinter.messagebox.askokcancel", return_value=True):
+                a.go("home")
+            seen.append(type(a.page).__name__)
+            a.say("==> 開服")
+            a.set_busy(True)
+            seen.append((a.home.hero.state["kind"], a.home.hero.state["label"]))
+            a.set_busy(False)
+            a.running = True
+            a.refresh()
+            seen.append((a.home.hero.state["kind"], a.home.hero.state["pill"]))
+            seen.append(a.log.get("1.0", "end").strip()[-2:])
+
+        self.assertEqual(window.run(s, use), [])
+        self.assertEqual(seen, [(n, 1, True) for n, *_ in app.NAV] + ["SettingsPage", "HomePage", ("busy", "處理中…"), ("stop", "ONLINE"), "開服"])
+
+    def test_setup_then_home(self):
+        """還沒安裝時是安裝頁；裝好以後換成主控台。"""
+        s = core.Server(str(self.base / "none"))
+        seen = []
+
+        def use(a) -> None:
+            seen.append(type(a.page).__name__)
+            a.server = make_server(self.base)
+            a.start()
+            seen.append(type(a.page).__name__)
+
+        self.assertEqual(window.run(s, use), [])
+        self.assertEqual(seen, ["SetupPage", "HomePage"])
+
+    def test_wrap(self):
+        """中英混排：英文單字不拆開，標點不放在行首。"""
+        s = make_server(self.base)
+        out = []
+        text = "把規則貼到 Tailscale 後台的 Access controls，再按 Save。新帳號可以整段取代。"
+        window.run(s, lambda a: out.extend(a.theme.wrap(text, w) for w in range(60, 400, 20)))
+        for wrapped in out:
+            self.assertEqual(re.sub(r"\s", "", wrapped), re.sub(r"\s", "", text))
+            for line in wrapped.split("\n"):
+                self.assertNotIn(line[:1], "，。")
+            self.assertIn("Tailscale", wrapped)
+
+
+if __name__ == "__main__":
+    unittest.main()

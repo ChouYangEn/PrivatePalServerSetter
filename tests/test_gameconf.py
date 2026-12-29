@@ -112,9 +112,9 @@ class SettingsTest(unittest.TestCase):
         s = make_server(self.base)
 
         def use(a) -> None:
-            w = settings_ui.SettingsWindow(a)
-            for i in range(w.groups.size()):
-                w.groups.selection_clear(0, "end")
+            a.go("settings")
+            w = a.page
+            for i in w.groups.get_children():
                 w.groups.selection_set(i)
                 w.show()
             w.query.set("經驗")
