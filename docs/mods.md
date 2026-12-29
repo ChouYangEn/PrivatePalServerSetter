@@ -2,7 +2,7 @@
 
 > 回到 [README](../README.md)
 
-從 2.1-alpha1 開始，主視窗的 **模組（測試）…** 可以加入、啟用、移除伺服器模組。它管理的是帕魯官方的模組載入器（遊戲 v0.7 起，只有 Windows 伺服器支援），本工具不提供、也不下載任何模組。
+主視窗的 **模組（測試）…** 可以加入、啟用、移除伺服器模組。它管理的是帕魯官方的模組載入器（遊戲 v0.7 起，只有 Windows 伺服器支援），本工具不提供、也不下載任何模組。
 
 <img src="img/mods.png" alt="模組視窗" width="740">
 
@@ -46,6 +46,6 @@
 
 想自己包裝或了解格式，見官方的 [PalworldModUploader 文件](https://github.com/pocketpairjp/PalworldModUploader/tree/main/docs)。
 
-## 這是測試版
+## 這是測試功能
 
 已在真正的帕魯伺服器上確認：本工具寫的設定，官方載入器會照著安裝與啟用模組。**還沒有用各種實際的模組測試過**。遇到問題請到 [Issues](https://github.com/ChouYangEn/PrivatePalServerSetter/issues) 告訴我們模組名稱與主視窗的訊息。

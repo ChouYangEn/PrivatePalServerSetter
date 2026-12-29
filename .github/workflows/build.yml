@@ -81,12 +81,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: installer, path: dist }
-      - name: 建立 Release（tag 含 alpha／beta 時標成預發行）
+      - name: 把安裝檔放進 Release（tag 含 alpha／beta 時標成預發行）
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
           grep -q "__version__ = \"$v\"" palsetter/__init__.py || { echo "::error::tag $GITHUB_REF_NAME 和 palsetter/__init__.py 的版本不同"; exit 1; }
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then   # 已經在網頁上建立：只補上檔案
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            exit 0
+          fi
           awk -v v="$v" '$0 ~ "^## " { on = ($2 == v) ; next } on' CHANGELOG.md > notes.md
           case "$v" in *-*) pre=--prerelease;; *) pre=;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --title "PrivatePalServerSetter $v" --notes-file notes.md $pre

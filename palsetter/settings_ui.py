@@ -6,10 +6,13 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING
 
-from . import gameconf
+from . import gameconf, theme
 
 if TYPE_CHECKING:
     from .app import App
+
+
+WIDTH = 650  # 右邊選項區的寬度
 
 
 class SettingsWindow:
@@ -45,16 +48,16 @@ class SettingsWindow:
                             ).grid(row=1, columnspan=2, sticky="w", pady=(0, 8))
 
         names = [n for n, _ in conf.groups]
-        self.groups = tk.Listbox(f, font=app.font, width=13, activestyle="none", exportselection=False,
-                                 relief="solid", borderwidth=1, highlightthickness=0)
-        self.groups.insert("end", *names)
+        self.groups = theme.plain(tk.Listbox(f, font=(theme.FONT, 11), width=14, activestyle="none", exportselection=False),
+                                  background=theme.CARD)
+        self.groups.insert("end", *(f"  {n}" for n in names))
         self.groups.selection_set(0)
         self.groups.grid(row=2, column=0, sticky="ns")
         self.groups.bind("<<ListboxSelect>>", lambda _: self.query.set("") if self.query.get() else self.show())
 
         right = ttk.Frame(f)
         right.grid(row=2, column=1, padx=(12, 0))
-        self.canvas = tk.Canvas(right, width=px(600), height=px(430), highlightthickness=0,
+        self.canvas = tk.Canvas(right, width=px(WIDTH), height=px(430), highlightthickness=0,
                                 background=ttk.Style().lookup("TFrame", "background"))
         self.canvas.grid(row=0, column=0)
         bar = ttk.Scrollbar(right, command=self.canvas.yview)
@@ -68,7 +71,7 @@ class SettingsWindow:
         self.count = ttk.Label(bottom, style="Dim.TLabel")
         self.count.grid(row=0, column=0, sticky="w")
         ttk.Button(bottom, text="取消", command=self.cancel).grid(row=0, column=1, padx=8)
-        ttk.Button(bottom, text="儲存", command=self.save).grid(row=0, column=2)
+        ttk.Button(bottom, text="儲存", style="Accent.TButton", command=self.save).grid(row=0, column=2)
         for v in self.vars.values():
             v.trace_add("write", lambda *_: self.update_count())
         self.update_count()
@@ -98,15 +101,15 @@ class SettingsWindow:
         px = self.app.px
         f = ttk.Frame(self.canvas)
         f.columnconfigure(0, weight=1, minsize=px(310))
-        f.columnconfigure(1, minsize=px(200))
-        f.columnconfigure(2, minsize=px(80))
+        f.columnconfigure(1, minsize=px(230))
+        f.columnconfigure(2, minsize=px(90))
         if note or not items:
             ttk.Label(f, text=note or "找不到符合的設定。", style="Dim.TLabel").grid(row=0, columnspan=3, sticky="w", pady=(0, 6))
         for r, item in enumerate(items, 1):
             self.row(f, r, item)
-        self.canvas.create_window(0, 0, anchor="nw", window=f, width=px(600))
+        self.canvas.create_window(0, 0, anchor="nw", window=f, width=px(WIDTH))
         f.update_idletasks()
-        self.canvas.configure(scrollregion=(0, 0, px(600), max(f.winfo_reqheight(), px(430))), yscrollincrement=px(24))
+        self.canvas.configure(scrollregion=(0, 0, px(WIDTH), max(f.winfo_reqheight(), px(430))), yscrollincrement=px(24))
         self.canvas.yview_moveto(0)
 
     def row(self, f: ttk.Frame, r: int, item: dict) -> None:
@@ -116,7 +119,7 @@ class SettingsWindow:
         ttk.Label(text, text=item["label"], wraplength=self.app.px(300), justify="left").grid(sticky="w")
         if item.get("help"):
             ttk.Label(text, text=item["help"], style="Dim.TLabel", wraplength=self.app.px(300), justify="left").grid(sticky="w")
-        self.field(f, item, var).grid(row=r, column=1, sticky="w", padx=(8, 0))
+        self.field(f, item, var).grid(row=r, column=1, sticky="w", padx=(8, 0), pady=self.app.px(2))
 
         default = gameconf.display(self.conf.defaults[key]) if key in self.conf.defaults else None
         if default is None or key in gameconf.KEEP or len(default) > 16:
@@ -157,7 +160,7 @@ class SettingsWindow:
             ticks = {x: tk.BooleanVar(value=x in on) for x in item["flags"]}
             for c, (x, t) in enumerate(ticks.items()):
                 ttk.Checkbutton(box, text=x, variable=t, command=lambda: var.set(
-                    "(" + ",".join([k for k, v in ticks.items() if v.get()] + extra) + ")")).grid(row=0, column=c, padx=(0, 4))
+                    "(" + ",".join([k for k, v in ticks.items() if v.get()] + extra) + ")")).grid(row=c // 2, column=c % 2, sticky="w", padx=(0, self.app.px(10)))
             box.ticks = ticks  # 變數沒有人留著就會被回收
             return box
         if "min" in item:

@@ -9,15 +9,12 @@ import traceback
 import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-from tkinter.font import nametofont
 from typing import Callable
 
-from . import REPO_URL, __version__, core
+from . import REPO_URL, __version__, core, theme
 from .mods_ui import ModsWindow
 from .settings_ui import open_settings
-
-FONT = "Microsoft JhengHei UI"
-GREEN, RED, AMBER, GREY, ACCENT = "#1b7f3b", "#c62828", "#9a6700", "#666666", "#0f6e84"
+from .theme import ACCENT, AMBER, FONT, GREEN, GREY, MONO, RED, TEXT
 
 
 class App:
@@ -45,38 +42,25 @@ class App:
             root.iconbitmap(default=str(core.ROOT / "packaging" / "app.ico"))
         except tk.TclError:
             pass
-        for name in ("TkDefaultFont", "TkTextFont"):  # 輸入欄不吃 Style 的字型
-            nametofont(name).configure(family=FONT, size=10)
-        st = ttk.Style(root)
-        st.configure(".", font=(FONT, 10))
-        st.configure("Title.TLabel", font=(FONT, 15, "bold"), foreground=ACCENT)
-        st.configure("State.TLabel", font=(FONT, 12, "bold"))
-        st.configure("Big.TButton", font=(FONT, 12, "bold"), padding=(10, 9))
-        st.configure("Dim.TLabel", foreground=GREY, font=(FONT, 9))
-        st.configure("Link.TLabel", foreground=ACCENT, font=(FONT, 9, "underline"))
-        st.configure("Warn.TCheckbutton", foreground=RED)
-
-        outer = ttk.Frame(root, padding=16)
-        outer.grid(sticky="nsew")
-        head = ttk.Frame(outer)
-        head.grid(row=0, sticky="we")
-        head.columnconfigure(0, weight=1)
-        ttk.Label(head, text=title, style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(head, text=f"版本 {__version__}", style="Dim.TLabel").grid(row=0, column=1, sticky="e")
+        theme.apply(root, self.px)
+        theme.Header(root, self.px, title, __version__, core.ROOT / "packaging" / "app.ico").grid(row=0, sticky="we")
+        outer = ttk.Frame(root, padding=self.px(16))
+        outer.grid(row=1, sticky="nsew")
         self.page = ttk.Frame(outer)
-        self.page.grid(row=1, sticky="we", pady=(10, 0))
+        self.page.grid(row=1, sticky="we")
         self.page.columnconfigure(0, weight=1)
         self.progress = ttk.Progressbar(outer, mode="indeterminate")
         self.progress.grid(row=2, sticky="we", pady=(12, 0))
         self.progress.grid_remove()  # 有工作在跑才出現
-        self.log = tk.Text(outer, width=62, height=9, wrap="word", state="disabled", relief="solid", borderwidth=1,
-                           font=(FONT, 9), padx=8, pady=6, background="#fafafa")
+        self.log = theme.plain(tk.Text(outer, width=62, height=5, wrap="word", state="disabled", font=(FONT, 9),
+                                       padx=self.px(10), pady=self.px(8)), foreground="#b9c7d4")
         self.log.grid(row=3, sticky="we", pady=(12, 0))
         self.log.tag_configure("step", foreground=ACCENT, font=(FONT, 9, "bold"))
         self.log.tag_configure("warn", foreground=RED)
         self.buttons: list[ttk.Button] = []  # 執行工作時要停用的按鈕
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.show_page()
+        theme.dark_title(root)
 
     # ---- 共用
     def run(self, selftest: str | None = None) -> None:
@@ -194,12 +178,13 @@ class App:
 
     # ---- 還沒安裝：設定環境
     def build_setup(self) -> None:
-        f = self.page
-        ttk.Label(f, text="第一次使用：設定伺服器環境", style="State.TLabel").grid(row=0, sticky="w")
-        ttk.Label(f, style="Dim.TLabel", wraplength=self.px(440), justify="left",
+        page = self.page
+        f = self.card(page)
+        ttk.Label(f, text="第一次使用：設定伺服器環境", style="Card.State.TLabel").grid(row=0, sticky="w")
+        ttk.Label(f, style="Card.Dim.TLabel", wraplength=self.px(430), justify="left",
                   text="會從 Steam 下載官方的帕魯專用伺服器（數 GB），不需要 Steam 帳號，這台電腦也不需要有遊戲。"
                   ).grid(row=1, sticky="w", pady=(2, 10))
-        form = ttk.Frame(f)
+        form = ttk.Frame(f, style="Inner.TFrame")
         form.grid(row=2, sticky="we")
         form.columnconfigure(1, weight=1)
         conf = self.server.conf()
@@ -207,12 +192,12 @@ class App:
         players = tk.StringVar(value=str(conf["Players"]))
         base = tk.StringVar(value=str(self.server.base))
         mode = tk.StringVar(value=conf["Mode"])
-        ttk.Label(form, text="伺服器名稱").grid(row=0, column=0, sticky="w", pady=3)
-        ttk.Entry(form, textvariable=name).grid(row=0, column=1, columnspan=2, sticky="we", padx=(10, 0))
-        ttk.Label(form, text="最多幾人").grid(row=1, column=0, sticky="w", pady=3)
-        ttk.Spinbox(form, from_=1, to=32, textvariable=players, width=6).grid(row=1, column=1, sticky="w", padx=(10, 0))
-        ttk.Label(form, text="安裝位置").grid(row=2, column=0, sticky="w", pady=3)
-        ttk.Entry(form, textvariable=base).grid(row=2, column=1, sticky="we", padx=(10, 6))
+        ttk.Label(form, text="伺服器名稱", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=3)
+        ttk.Entry(form, textvariable=name, style="Card.TEntry").grid(row=0, column=1, columnspan=2, sticky="we", padx=(10, 0), pady=self.px(2))
+        ttk.Label(form, text="最多幾人", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=3)
+        ttk.Spinbox(form, style="Card.TSpinbox", from_=1, to=32, textvariable=players, width=6).grid(row=1, column=1, sticky="w", padx=(10, 0), pady=self.px(2))
+        ttk.Label(form, text="安裝位置", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=3)
+        ttk.Entry(form, textvariable=base, style="Card.TEntry").grid(row=2, column=1, sticky="we", padx=(10, 6))
 
         def pick() -> None:
             d = filedialog.askdirectory(parent=self.root, title="選擇要放伺服器的資料夾")
@@ -220,14 +205,14 @@ class App:
                 d = os.path.normpath(d)
                 base.set(d if d.lower().endswith("palserver") else os.path.join(d, "PalServer"))
 
-        self.button(form, "選擇…", pick).grid(row=2, column=2)
-        ttk.Label(form, text="連線方式").grid(row=3, column=0, sticky="nw", pady=3)
-        modes = ttk.Frame(form)
+        self.button(form, "選擇…", pick, style="Card.TButton").grid(row=2, column=2)
+        ttk.Label(form, text="連線方式", style="Card.TLabel").grid(row=3, column=0, sticky="nw", pady=3)
+        modes = ttk.Frame(form, style="Inner.TFrame")
         modes.grid(row=3, column=1, columnspan=2, sticky="w", padx=(10, 0))
         ttk.Radiobutton(modes, text="Tailscale（推薦）：不用設定路由器，只有你邀請的人連得到",
-                        variable=mode, value="tailscale").grid(sticky="w")
+                        variable=mode, value="tailscale", style="Card.TRadiobutton").grid(sticky="w")
         ttk.Radiobutton(modes, text="公開 port（進階）：要自己在路由器設定 port forwarding",
-                        variable=mode, value="public").grid(sticky="w")
+                        variable=mode, value="public", style="Card.TRadiobutton").grid(sticky="w")
 
         def install() -> None:
             b = base.get().strip().rstrip("\\")
@@ -247,37 +232,41 @@ class App:
             if ok and self.server.installed:
                 self.show_page()
 
-        self.button(f, "開始安裝", install, style="Big.TButton").grid(row=3, sticky="we", pady=(14, 0))
-        ttk.Label(f, text="已經用腳本裝過？把「安裝位置」改成原本的資料夾，再按開始安裝；世界與密碼都會保留。",
-                  style="Dim.TLabel", wraplength=self.px(440), justify="left").grid(row=4, sticky="w", pady=(6, 0))
+        self.button(page, "開始安裝", install, style="Go.TButton").grid(row=1, sticky="we", pady=(12, 0))
+        ttk.Label(page, text="已經用腳本裝過？把「安裝位置」改成原本的資料夾，再按開始安裝；世界與密碼都會保留。",
+                  style="Dim.TLabel", wraplength=self.px(460), justify="left").grid(row=2, sticky="w", pady=(8, 0))
 
     # ---- 已安裝：開關服
     def build_main(self) -> None:
         f = self.page
-        self.state_lbl = ttk.Label(f, style="State.TLabel")
+        card = self.card(f)
+        self.state_lbl = ttk.Label(card, style="Card.State.TLabel")
         self.state_lbl.grid(row=0, sticky="w")
-        self.net_lbl = ttk.Label(f, style="Dim.TLabel")
+        self.pill = ttk.Label(card)
+        self.pill.grid(row=0, sticky="e")
+        self.net_lbl = ttk.Label(card, style="Card.Dim.TLabel")
         self.net_lbl.grid(row=1, sticky="w")
 
-        info = ttk.Frame(f)
-        info.grid(row=2, sticky="we", pady=(8, 0))
+        info = ttk.Frame(card, style="Inner.TFrame")
+        info.grid(row=2, sticky="we", pady=(10, 0))
         info.columnconfigure(1, weight=1)
         self.addr_var = tk.StringVar()
         self.pw_var, self.admin_var = tk.StringVar(), tk.StringVar()
         rows = (("連線位址", self.addr_var, False), ("遊戲密碼", self.pw_var, True), ("管理員密碼", self.admin_var, True))
         for r, (label, var, secret) in enumerate(rows):
-            ttk.Label(info, text=label).grid(row=r, column=0, sticky="w", pady=2)
-            e = ttk.Entry(info, textvariable=var, state="readonly", show="●" if secret else "")
-            e.grid(row=r, column=1, sticky="we", padx=8)
+            ttk.Label(info, text=label, style="Card.TLabel").grid(row=r, column=0, sticky="w", pady=self.px(3))
+            e = ttk.Entry(info, style="Card.TEntry", textvariable=var, state="readonly", show="●" if secret else "",
+                          foreground=TEXT if secret else ACCENT, font=(FONT, 10) if secret else (MONO, 12, "bold"))
+            e.grid(row=r, column=1, columnspan=1 if secret else 2, sticky="we", padx=self.px(8), pady=self.px(2))
             if secret:
-                b = ttk.Button(info, text="顯示", width=6)
+                b = ttk.Button(info, text="顯示", width=5, style="Card.TButton")
                 b.configure(command=lambda e=e, b=b: (e.configure(show="" if e.cget("show") else "●"),
                                                       b.configure(text="顯示" if e.cget("show") else "隱藏")))
-                b.grid(row=r, column=2)
-            ttk.Button(info, text="複製", width=6,
-                       command=lambda v=var, n=label: self.copy(v.get(), n)).grid(row=r, column=3, padx=(4, 0))
+                b.grid(row=r, column=2, pady=self.px(2))
+            ttk.Button(info, text="複製", width=5, style="Card.TButton",
+                       command=lambda v=var, n=label: self.copy(v.get(), n)).grid(row=r, column=3, padx=(self.px(4), 0), pady=self.px(2))
 
-        self.power = self.button(f, "開服", self.toggle, style="Big.TButton")
+        self.power = self.button(f, "開服", self.toggle, style="Go.TButton")
         self.power.grid(row=3, sticky="we", pady=(12, 0))
 
         grid = ttk.Frame(f)
@@ -311,13 +300,19 @@ class App:
         more = self.button(f, "更多 ▾", lambda: menu.tk_popup(more.winfo_rootx(), more.winfo_rooty() + more.winfo_height()))
         more.grid(row=5, sticky="e", pady=(8, 0))
 
+    def card(self, parent: ttk.Frame) -> ttk.Frame:
+        c = ttk.Frame(parent, style="Card.TFrame", padding=self.px(14))
+        c.grid(row=0, sticky="we")
+        c.columnconfigure(0, weight=1)
+        return c
+
     def fill_buttons(self, grid: ttk.Frame, items: list[tuple[str, Callable]]) -> None:
         for c in (0, 1):
             grid.columnconfigure(c, weight=1, uniform="b")
         for i, (text, command) in enumerate(items):
             alone = i % 2 == 0 and i == len(items) - 1  # 最後落單的按鈕佔滿整列
             self.button(grid, text, command).grid(row=i // 2, column=i % 2, columnspan=2 if alone else 1, sticky="we",
-                                                  pady=2, padx=0 if alone else (0, 4) if i % 2 == 0 else (4, 0))
+                                                  pady=self.px(3), padx=0 if alone else (0, self.px(3)) if i % 2 == 0 else (self.px(3), 0))
 
     def refresh(self) -> None:
         """只讀檔案與已知狀態，不執行外部程式。"""
@@ -325,7 +320,8 @@ class App:
             return
         self.state_lbl.configure(text="● 伺服器執行中" if self.running else "● 伺服器已關閉",
                                  foreground=GREEN if self.running else GREY)
-        self.power.configure(text="關服" if self.running else "開服")
+        self.pill.configure(text="ONLINE" if self.running else "OFFLINE", style=f"{'On' if self.running else 'Off'}.Pill.TLabel")
+        self.power.configure(text="■  關服" if self.running else "▶  開服", style=f"{'Stop' if self.running else 'Go'}.TButton")
         if self.address:
             self.addr_var.set(self.address)
         elif self.server.conf()["Mode"] == "tailscale":
@@ -412,11 +408,11 @@ class App:
             self.job([["remove-server.ps1"]], lambda ok: self.show_page() if ok else None)
 
     def dialog(self, title: str) -> tuple[tk.Toplevel, ttk.Frame]:
-        w = tk.Toplevel(self.root)
+        w = tk.Toplevel(self.root, background=theme.BG)
         w.title(title)
         w.transient(self.root)
         w.resizable(False, False)
-        f = ttk.Frame(w, padding=16)
+        f = ttk.Frame(w, padding=self.px(16))
         f.grid(sticky="nsew")
         f.columnconfigure(0, weight=1)
         w.bind("<Escape>", lambda _: w.destroy())
@@ -426,6 +422,7 @@ class App:
             x = min(self.root.winfo_rootx() + 30, w.winfo_screenwidth() - w.winfo_reqwidth() - 20)
             y = min(self.root.winfo_rooty() + 40, w.winfo_screenheight() - w.winfo_reqheight() - 90)
             w.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+            theme.dark_title(w)
             w.grab_set()
 
         w.after(50, ready)
@@ -436,10 +433,10 @@ class App:
         w, f = self.dialog("還原備份")
         ttk.Label(f, text="選一份備份，世界會回到那個時候。還原前會先關服，並把目前的世界另外備份一份。",
                   wraplength=self.px(400), justify="left").grid(row=0, columnspan=2, sticky="w")
-        box = tk.Listbox(f, width=54, height=10, font=(FONT, 10), activestyle="none", exportselection=False)
+        box = theme.plain(tk.Listbox(f, width=54, height=10, font=(FONT, 10), activestyle="none", exportselection=False))
         box.grid(row=1, columnspan=2, sticky="we", pady=8)
         for p in files:
-            box.insert("end", core.backup_label(p))
+            box.insert("end", "  " + core.backup_label(p))
         if files:
             box.selection_set(0)
         with_settings = tk.BooleanVar(value=False)
@@ -455,7 +452,7 @@ class App:
                 go(os.path.normpath(path))
 
         ttk.Button(f, text="選其他檔案…", command=other).grid(row=3, column=0, sticky="w", pady=(12, 0))
-        b = ttk.Button(f, text="還原選取的備份", command=lambda: box.curselection() and go(str(files[box.curselection()[0]])))
+        b = ttk.Button(f, text="還原選取的備份", style="Accent.TButton", command=lambda: box.curselection() and go(str(files[box.curselection()[0]])))
         b.grid(row=3, column=1, sticky="e", pady=(12, 0))
         b.state(["!disabled" if files else "disabled"])
 
@@ -480,10 +477,10 @@ class App:
         else:
             ttk.Label(f, text=f"先在路由器把 UDP {conf['Port']} 轉到這台電腦，再把下面的訊息傳給朋友：",
                       wraplength=self.px(430), justify="left").grid(row=r, sticky="w")
-        t = tk.Text(f, width=56, height=9, wrap="word", font=(FONT, 10), padx=8, pady=6, relief="solid", borderwidth=1)
+        t = theme.plain(tk.Text(f, width=56, height=9, wrap="word", font=(FONT, 10), padx=self.px(10), pady=self.px(8)))
         t.grid(row=r + 1, sticky="we", pady=6)
         t.insert("1.0", text)
-        ttk.Button(f, text="複製訊息", command=lambda: self.copy(t.get("1.0", "end").strip(), "邀請訊息")).grid(row=r + 2, sticky="e")
+        ttk.Button(f, text="複製訊息", style="Accent.TButton", command=lambda: self.copy(t.get("1.0", "end").strip(), "邀請訊息")).grid(row=r + 2, sticky="e")
 
     def close(self) -> None:
         if self.busy:

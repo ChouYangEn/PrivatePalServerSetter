@@ -8,7 +8,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import TYPE_CHECKING
 
-from . import REPO_URL, mods
+from . import REPO_URL, mods, theme
 
 if TYPE_CHECKING:
     from .app import App
@@ -28,14 +28,13 @@ class ModsWindow:
                   text="點一下模組可以啟用或停用，儲存後開服生效。模組可能讓伺服器當掉或弄壞存檔，加入前請先備份。"
                   ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 8))
 
-        ttk.Style().configure("Mods.Treeview", rowheight=px(26))
         self.tree = t = ttk.Treeview(f, columns=("on", "name", "version", "note"), show="headings", height=9,
-                                     selectmode="browse", style="Mods.Treeview")
+                                     selectmode="browse")
         for c, text, width in (("on", "啟用", 50), ("name", "模組", 240), ("version", "版本", 80), ("note", "狀態", 250)):
             t.heading(c, text=text, anchor="center" if c == "on" else "w")
             t.column(c, width=px(width), anchor="center" if c == "on" else "w", stretch=False)
-        t.tag_configure("off", foreground="#888888")
-        t.tag_configure("bad", foreground="#c62828")
+        t.tag_configure("off", foreground=theme.GREY)
+        t.tag_configure("bad", foreground=theme.RED)
         t.grid(row=2, column=0, columnspan=2, sticky="we")
         t.bind("<ButtonRelease-1>", self.click)
         t.bind("<space>", lambda _: self.toggle(self.selected()))
@@ -50,7 +49,7 @@ class ModsWindow:
         bottom = ttk.Frame(f)
         bottom.grid(row=4, column=0, columnspan=2, sticky="e", pady=(16, 0))
         ttk.Button(bottom, text="取消", command=self.win.destroy).grid(row=0, column=0, padx=8)
-        ttk.Button(bottom, text="儲存", command=self.save).grid(row=0, column=1)
+        ttk.Button(bottom, text="儲存", style="Accent.TButton", command=self.save).grid(row=0, column=1)
         self.show()
 
     # ---- 畫面

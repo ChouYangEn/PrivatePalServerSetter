@@ -8,6 +8,7 @@
 |---|---|
 | `launcher.pyw` | 主程式入口（記錄檔、只開一份） |
 | `palsetter/app.py` | 主視窗（tkinter） |
+| `palsetter/theme.py` | 外觀：顏色、字型、ttk 樣式，所有視窗共用 |
 | `palsetter/core.py` | 視窗背後的邏輯：路徑、狀態、呼叫腳本；不碰介面，可單獨測試 |
 | `palsetter/settings_ui.py` | 「伺服器設定」視窗 |
 | `palsetter/mods_ui.py`、`mods.py` | 「模組」視窗，以及讀寫 `PalModSettings.ini`、`Info.json` |
@@ -52,14 +53,11 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 
 1. 改 `palsetter/__init__.py` 的 `__version__`，在 `CHANGELOG.md` 加一段 `## 版本`。
 2. commit 並推送 `main`，等 Actions 通過。
-3. 推送 tag：
+3. 在 GitHub 網頁按 **Releases → Draft a new release**：
+   - **Choose a tag**：輸入 `v` 加版本號（例如 `v2.1`），選 *Create new tag on publish*；Target 選 `main`。
+   - 標題 `PrivatePalServerSetter 2.1`，說明貼上 `CHANGELOG.md` 裡這一版的內容。
+   - 按 **Publish release**。
 
-   ```powershell
-   git tag v2.0
-   ```
+Actions 會重新測試、建置，全部通過後把安裝檔放進這個 Release（約 10 分鐘）。也可以改成用 `git push origin v2.1` 推送 tag，Release 會自動建立。tag 必須和 `__version__` 相同，否則會停下來。
 
-   ```powershell
-   git push origin v2.0
-   ```
-
-Actions 全部通過後會自動建立 GitHub Release 並附上安裝檔。版本帶 `-alpha`、`-beta` 時標成預發行，README 的下載按鈕（`releases/latest`）不會指到它。
+README 的下載連結（`releases/latest/download/PrivatePalServerSetter-Setup.exe`）要一直有效，需要：repo 是公開的；最新的 Release 不是草稿或預發行（版本不帶 `-alpha`、`-beta`）；而且裡面有這個固定檔名的安裝檔（建置時會自動產生）。
