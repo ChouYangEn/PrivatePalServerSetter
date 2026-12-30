@@ -15,7 +15,11 @@ KINDS = {"go": ("#5ff0a0>#2fbf77", "#86ffbd>#3fd98a", "#052413"), "stop": ("#e06
 
 
 class Hero(tk.Canvas):
-    """最上面的主視覺：狀態標籤、標題、說明、大按鈕。"""
+    """最上面的主視覺：狀態標籤、標題、說明、大按鈕。
+
+    畫面上的東西只建立一次，之後只更新位置、圖片和文字。不能刪掉重畫：按鈕在滑鼠底下重新出現時，
+    Tk 會再送一次 <Enter>，<Enter> 又重畫，視窗就停在無限迴圈裡沒有反應。
+    """
 
     def __init__(self, parent: tk.Misc, th: Theme, height: int, command: Callable[[], None]) -> None:
         super().__init__(parent, height=th.px(height), width=1, highlightthickness=0, background=theme.BG, takefocus=1)
@@ -23,11 +27,25 @@ class Hero(tk.Canvas):
         self.state = {"pill": "", "pill_color": theme.GREY, "title": "", "note": "", "note_color": "#c9d8e2",
                       "label": "", "icon": "play", "kind": "go"}
         self.hot = False
+        self.faces = ("", "")  # 按鈕的底圖：正常、滑過
+        self.label_font = tkfont.Font(root=self, family=FONT, size=14, weight="bold")
+        self.pill_font = tkfont.Font(root=self, family=LATIN, size=9, weight="bold")
+        self.back = self.create_image(0, 0, anchor="se", image=th.hero())
+        self.face = self.create_image(0, 0, anchor="sw", tags="button")
+        self.glyph = self.create_image(0, 0, anchor="w", tags="button")
+        self.label = self.create_text(0, 0, anchor="w", tags="button", font=self.label_font)
+        self.ring = self.create_line(0, 0, 0, 0, fill=theme.ACCENT, width=th.px(2), state="hidden")
+        self.note = self.create_text(0, 0, anchor="sw", font=(FONT, 10))
+        self.title = self.create_text(0, 0, anchor="sw", fill="#ffffff", font=(FONT, 24, "bold"))
+        self.pill = self.create_image(0, 0, anchor="nw", tags="pill")
+        self.dot = self.create_image(0, 0, anchor="w", tags="pill")
+        self.pill_text = self.create_text(0, 0, anchor="w", tags="pill", font=self.pill_font)
         self.bind("<Configure>", lambda _: self.draw())
         for key in ("<Return>", "<space>"):
             self.bind(key, lambda _: self.press())
-        for event in ("<FocusIn>", "<FocusOut>"):
-            self.bind(event, lambda _: self.draw())
+        self.bind("<FocusIn>", lambda _: self.focus(True))
+        self.bind("<FocusOut>", lambda _: self.focus(False))
+        self.focused = False
         self.tag_bind("button", "<Enter>", lambda _: self.hover(True))
         self.tag_bind("button", "<Leave>", lambda _: self.hover(False))
         self.tag_bind("button", "<ButtonRelease-1>", lambda _: self.press())
@@ -38,9 +56,20 @@ class Hero(tk.Canvas):
             self.draw()
 
     def hover(self, on: bool) -> None:
-        self.hot = on
-        self.configure(cursor="hand2" if on and self.state["kind"] != "busy" else "")
-        self.draw()
+        if on != self.hot:
+            self.hot = on
+            self.paint()
+
+    def focus(self, on: bool) -> None:
+        self.focused = on
+        self.paint()
+
+    def paint(self) -> None:
+        """滑過、鍵盤焦點：只換圖，不動位置。"""
+        ready = self.state["kind"] != "busy"
+        self.itemconfigure(self.face, image=self.faces[self.hot])
+        self.itemconfigure(self.ring, state="normal" if self.focused and ready else "hidden")
+        self.configure(cursor="hand2" if self.hot and ready else "")
 
     def press(self) -> None:
         if self.state["kind"] != "busy":
@@ -50,35 +79,38 @@ class Hero(tk.Canvas):
         w, h, s, th, px = self.winfo_width(), self.winfo_height(), self.state, self.th, self.th.px
         if w < 2:
             return
-        self.delete("all")
-        self.create_image(w, h, anchor="se", image=th.hero())
+        self.coords(self.back, w, h)
         x = px(28)
         # 由下往上排：按鈕貼著下緣，高度不夠時上面的東西也不會被切掉
-        bh, y = 46, h - px(24)
-        normal, hot, color = KINDS[s["kind"]]
-        font = tkfont.Font(root=self, family=FONT, size=14, weight="bold")
-        logical = max(150, round((font.measure(s["label"]) + px(24 + 9 + 2 * 26)) / px(100) * 100))
-        r = 12
-        self.create_image(x, y, anchor="sw", tags="button", image=th.shape(
-            2 * r + 2, bh, None, (0, 0, 2 * r + 2, bh, r, hot if self.hot else normal), wide=logical - 2 * r - 2))
+        bh, y, r = 46, h - px(24), 12
+        *faces, color = KINDS[s["kind"]]
+        text = self.label_font.measure(s["label"])
+        logical = max(150, round((text + px(24 + 9 + 2 * 26)) / px(100) * 100))
+        self.faces = tuple(th.shape(2 * r + 2, bh, None, (0, 0, 2 * r + 2, bh, r, c), wide=logical - 2 * r - 2) for c in faces)
         width = px(2 * r + 2) + px(logical - 2 * r - 2)
-        inner = px(20 + 9) + font.measure(s["label"])
-        left = x + (width - inner) // 2
-        self.create_image(left, y - px(bh) // 2, anchor="w", tags="button", image=th.icon(s["icon"], 20, color))
-        self.create_text(left + px(29), y - px(bh) // 2, anchor="w", tags="button", text=s["label"], fill=color, font=font)
-        if self.focus_get() is self and s["kind"] != "busy":
-            self.create_line(x + px(12), y + px(6), x + width - px(12), y + px(6), fill=theme.ACCENT, width=px(2))
+        left = x + (width - px(20 + 9) - text) // 2
+        self.coords(self.face, x, y)
+        self.coords(self.glyph, left, y - px(bh) // 2)
+        self.itemconfigure(self.glyph, image=th.icon(s["icon"], 20, color))
+        self.coords(self.label, left + px(29), y - px(bh) // 2)
+        self.itemconfigure(self.label, text=s["label"], fill=color)
+        self.coords(self.ring, x + px(12), y + px(6), x + width - px(12), y + px(6))
+        self.paint()
         y -= px(bh + 16)
-        self.create_text(x, y, anchor="sw", text=s["note"], fill=s["note_color"], font=(FONT, 10), width=w * 6 // 10)
-        y = self.bbox("all" if not s["note"] else self.find_all()[-1])[1] - px(4)
-        self.create_text(x - px(1), y, anchor="sw", text=s["title"], fill="#ffffff", font=(FONT, 24, "bold"))
+        self.coords(self.note, x, y)
+        self.itemconfigure(self.note, text=s["note"], fill=s["note_color"], width=w * 6 // 10)
+        self.coords(self.title, x - px(1), (self.bbox(self.note)[1] if s["note"] else y) - px(4))
+        self.itemconfigure(self.title, text=s["title"])
+        self.itemconfigure("pill", state="normal" if s["pill"] else "hidden")
         if s["pill"]:
-            small = tkfont.Font(root=self, family=LATIN, size=9, weight="bold")
             y = px(20)
-            wide = max(0, round((small.measure(s["pill"]) + px(36)) / px(100) * 100) - 26)
-            self.create_image(x, y, anchor="nw", image=th.shape(26, 26, None, (0, 0, 26, 26, 13, s["pill_color"]), (1, 1, 25, 25, 12, "#0c1822"), wide=wide))
-            self.create_image(x + px(12), y + px(13), anchor="w", image=th.shape(8, 8, None, (0, 0, 8, 8, 4, s["pill_color"])))
-            self.create_text(x + px(26), y + px(13), anchor="w", text=s["pill"], fill=s["pill_color"], font=small)
+            wide = max(0, round((self.pill_font.measure(s["pill"]) + px(36)) / px(100) * 100) - 26)
+            self.coords(self.pill, x, y)
+            self.itemconfigure(self.pill, image=th.shape(26, 26, None, (0, 0, 26, 26, 13, s["pill_color"]), (1, 1, 25, 25, 12, "#0c1822"), wide=wide))
+            self.coords(self.dot, x + px(12), y + px(13))
+            self.itemconfigure(self.dot, image=th.shape(8, 8, None, (0, 0, 8, 8, 4, s["pill_color"])))
+            self.coords(self.pill_text, x + px(26), y + px(13))
+            self.itemconfigure(self.pill_text, text=s["pill"], fill=s["pill_color"])
 
 
 class Tile(ttk.Frame):
@@ -97,7 +129,7 @@ class Tile(ttk.Frame):
         for w in (self, *(p for p, _ in self.parts)):
             w.bind("<ButtonRelease-1>", lambda _: self.press())
         self.bind("<Enter>", lambda _: self.paint(True))
-        self.bind("<Leave>", lambda _: self.paint(False))
+        self.bind("<Leave>", lambda e: self.paint(str(self.winfo_containing(e.x_root, e.y_root)).startswith(str(self))))  # 移到裡面的文字上不算離開
         self.bind("<FocusIn>", lambda _: self.paint(True))
         self.bind("<FocusOut>", lambda _: self.paint(False))
         self.bind("<Return>", lambda _: self.press())

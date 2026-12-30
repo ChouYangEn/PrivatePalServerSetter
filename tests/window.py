@@ -1,4 +1,5 @@
 """視窗測試共用：開主視窗、執行一段操作、關掉。"""
+import faulthandler
 import gc
 import os
 import tempfile
@@ -31,9 +32,11 @@ def _run(server: core.Server, use: Callable) -> list[str]:
 
 
 def run(server: core.Server, use: Callable) -> list[str]:
-    """回傳執行中的錯誤。"""
+    """回傳執行中的錯誤。視窗整個卡死時，一分鐘後印出卡在哪裡並結束，不會讓測試一直等。"""
+    faulthandler.dump_traceback_later(60, exit=True)
     try:
         return _run(server, use)
     finally:  # 視窗物件若在別的執行緒被回收，Tcl 會讓整個程序中止：先在這裡收掉，剩下的不再回收
+        faulthandler.cancel_dump_traceback_later()
         gc.collect()
         gc.freeze()
