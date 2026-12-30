@@ -23,6 +23,7 @@ BG, SIDE, CARD, HOVER, FIELD, LINE = "#0d141d", "#090f16", "#151f2b", "#1d2a39",
 TEXT, GREY, FAINT, ACCENT = "#eaf1f6", "#8fa1b2", "#566576", "#4fd8c4"
 GREEN, RED, AMBER = "#4fe08f", "#ff7f76", "#ffc46b"
 SELECT = "#1b4149"
+WRONG = "#2c161b"  # 填錯的欄位
 ASSETS = Path(__file__).resolve().parent / "assets"
 
 
@@ -212,8 +213,8 @@ class Theme:
         st.map("Nav.TButton", foreground=[("selected", "#ffffff"), ("active", TEXT)])
 
         # 輸入欄
-        for name, on in (("", BG), ("Card.", CARD)):
-            states = box(on, FIELD, LINE, 6), ("focus", box(on, FIELD, ACCENT, 6))
+        for name, on in (("", BG), ("Card.", CARD), ("Bad.", BG)):  # Bad.：填錯的欄位
+            states = (box(on, WRONG, RED, 6),) if name == "Bad." else (box(on, FIELD, LINE, 6), ("focus", box(on, FIELD, ACCENT, 6)))
             self._element(f"{name}Fld", *states, border=6)
             self._element(f"{name}Pick", *states, border=6, padding=(0, 1, 8, 1))
             st.layout(f"{name}TEntry", [(f"{name}Fld", {**fill, "children": [("Entry.padding", {**fill, "children": [("Entry.textarea", fill)]})]})])
@@ -229,6 +230,10 @@ class Theme:
                          arrowsize=px(12 if name == "TCombobox" else 11))
             st.map(name, background=[], foreground=[("disabled", FAINT)], arrowcolor=[("active", ACCENT)],
                    fieldbackground=[("readonly", FIELD)], selectbackground=[("!focus", FIELD)] if name == "TCombobox" else [])
+
+        for name in ("Bad.TEntry", "Bad.TSpinbox"):
+            st.configure(name, background=WRONG, fieldbackground=WRONG, bordercolor=WRONG, lightcolor=WRONG, darkcolor=WRONG)
+        st.configure("Bad.TLabel", foreground=RED, font=(FONT, 9))
 
         # 開關、二選一的大選項
         def switch(on: str, track: str, knob: str, x: int) -> tk.PhotoImage:

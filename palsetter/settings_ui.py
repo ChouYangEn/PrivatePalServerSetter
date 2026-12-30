@@ -22,6 +22,9 @@ class SettingsPage(Page):
         px = self.px
         self.conf = conf = gameconf.Settings(app.server)
         self.vars = {k: tk.StringVar(value=gameconf.display(v)) for k, v in conf.raw.items()}
+        self.bad: dict[str, str] = {}  # 按儲存時發現填錯的 {名稱: 原因}；改對了就拿掉
+        self.boxes: dict[str, tuple[tk.Widget, ttk.Label]] = {}  # 畫面上的欄位，以及下面寫原因的地方
+        self.shown: tuple = ()  # 目前畫的是哪個分類
 
         top = heading(self, "伺服器設定")
         ttk.Label(top, text="搜尋", style="Dim.TLabel").pack(side="left", padx=(0, px(8)))
@@ -61,7 +64,8 @@ class SettingsPage(Page):
             self.groups.insert("", "end", iid=str(i), text=name)
         self.groups.selection_set("0")
         self.groups.grid(row=0, column=0, sticky="ns")
-        self.groups.bind("<<TreeviewSelect>>", lambda _: self.groups.selection() and (self.query.set("") if self.query.get() else self.show()))
+        self.groups.tag_configure("bad", foreground=theme.RED)
+        self.groups.bind("<<TreeviewSelect>>", lambda _: self.pick())
 
         self.canvas = tk.Canvas(middle, width=px(WIDTH), height=1, highlightthickness=0, background=theme.BG)
         self.canvas.grid(row=0, column=1, sticky="ns", padx=(px(12), 0))
@@ -71,8 +75,8 @@ class SettingsPage(Page):
         self.canvas.bind("<Configure>", lambda _: self.region())
         app.root.bind("<MouseWheel>", self.wheel)
         self.bind("<Destroy>", lambda e: e.widget is self and app.root.unbind("<MouseWheel>"))
-        for v in self.vars.values():
-            v.trace_add("write", lambda *_: self.update_count())
+        for k, v in self.vars.items():
+            v.trace_add("write", lambda *_, k=k: self.edited(k))
         self.update_count()
         self.show()
 
@@ -87,6 +91,14 @@ class SettingsPage(Page):
             self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
         return "break"  # 在下拉選單、數字欄上捲動時，只捲畫面，不改到值
 
+    def pick(self) -> None:
+        """選了左邊的分類；程式自己選的已經畫好了，不用再畫一次。"""
+        if self.groups.selection() and self.groups.selection() != self.shown:
+            if self.query.get():
+                self.query.set("")
+            else:
+                self.show()
+
     def show(self) -> None:
         q = self.query.get().strip().lower()
         note = ""
@@ -99,6 +111,8 @@ class SettingsPage(Page):
             group, items = self.conf.groups[int(self.groups.selection()[0])]
             if group == gameconf.OTHER:
                 note = "很少用到，或遊戲更新後新增的選項，名稱和設定檔裡相同。不確定用途的話，請保持原樣。"
+        self.shown = self.groups.selection()
+        self.boxes.clear()
         self.canvas.delete("all")
         for w in self.canvas.winfo_children():
             w.destroy()
@@ -126,7 +140,13 @@ class SettingsPage(Page):
         ttk.Label(text, text=self.th.wrap(item["label"], 276, 10), justify="left").grid(sticky="w")
         if item.get("help"):
             ttk.Label(text, text=self.th.wrap(item["help"], 276), style="Dim.TLabel", justify="left").grid(sticky="w")
-        self.field(f, item, var).grid(row=r, column=1, sticky="w", padx=(8, 0), pady=self.px(2))
+        cell = ttk.Frame(f)
+        cell.grid(row=r, column=1, sticky="w", padx=(8, 0), pady=self.px(2))
+        box = self.field(cell, item, var)
+        box.grid(row=0, column=0, sticky="w")
+        self.boxes[key] = box, ttk.Label(cell, style="Bad.TLabel")
+        if key in self.bad:
+            self.mark(key)
 
         default = gameconf.display(self.conf.defaults[key]) if key in self.conf.defaults else None
         if default is None or key in gameconf.KEEP or len(default) > 16:
@@ -191,7 +211,64 @@ class SettingsPage(Page):
     def update_count(self) -> None:
         n = self.dirty()
         self.reset.state(["!disabled" if n else "disabled"])
-        self.count.configure(text=f"改了 {n} 項，還沒儲存" if n else "倍率類的 1 是原版；要復原單一項目，按「改回預設」。")
+        if self.bad:
+            self.count.configure(text=f"還沒儲存：有 {len(self.bad)} 項要修正，已經標成紅色。", style="Bad.TLabel")
+        else:
+            self.count.configure(text=f"改了 {n} 項，還沒儲存" if n else "倍率類的 1 是原版；要復原單一項目，按「改回預設」。", style="Dim.TLabel")
+
+    # ---- 填錯的欄位
+    def edited(self, key: str) -> None:
+        if key in self.bad:  # 標成紅色之後，邊改邊檢查
+            self.bad[key] = self.conf.problem(key, self.vars[key].get())
+            if not self.bad[key]:
+                del self.bad[key]
+            self.mark(key)
+            self.mark_groups()
+        self.update_count()
+
+    def mark(self, key: str) -> None:
+        """依照 self.bad 把一個欄位標成紅色並寫出原因，或恢復原樣。"""
+        if key not in self.boxes:
+            return
+        box, label = self.boxes[key]
+        why = self.bad.get(key, "")
+        if isinstance(box, ttk.Entry):  # Spinbox 也是
+            box.configure(style=("Bad." if why else "") + box.winfo_class())
+        label.configure(text=why)
+        if why:
+            label.grid(row=1, column=0, sticky="w")
+        else:
+            label.grid_forget()
+        self.after_idle(self.region)
+
+    def mark_groups(self) -> None:
+        for i, (_, items) in enumerate(self.conf.groups):
+            self.groups.item(str(i), tags=("bad",) if any(x["key"] in self.bad for x in items) else ())
+
+    def show_problems(self) -> None:
+        """跳到第一個填錯的欄位（眼前就有的優先），捲到看得見的地方，選取內容讓人直接改。"""
+        for key in self.boxes:
+            self.mark(key)
+        self.mark_groups()
+        self.update_count()
+        order = [(str(i), x["key"]) for i, (_, items) in enumerate(self.conf.groups) for x in items if x["key"] in self.bad]
+        group, key = next((o for o in order if o[1] in self.boxes), order[0])
+        if key not in self.boxes:
+            self.groups.selection_set(group)
+            if self.query.get():
+                self.query.set("")  # 清掉搜尋就會重畫
+            else:
+                self.show()
+        self.update_idletasks()
+        self.region()
+        box = self.boxes[key][0]
+        content = self.canvas.winfo_children()[0]
+        top = box.winfo_rooty() - content.winfo_rooty()
+        self.canvas.yview_moveto(max(0, top - self.canvas.winfo_height() // 3) / max(1, content.winfo_height()))
+        box.focus_set()
+        if isinstance(box, ttk.Entry):
+            box.selection_range(0, "end")
+            box.icursor("end")
 
     # ---- 動作
     def fill(self, values: dict[str, str]) -> None:
@@ -205,12 +282,12 @@ class SettingsPage(Page):
 
     def save(self) -> None:
         app, conf = self.app, self.conf
-        try:
-            changes = conf.changes({k: v.get() for k, v in self.vars.items()})
-        except ValueError as e:
-            key, why = e.args
-            messagebox.showwarning("伺服器設定", f"「{conf.items[key]['label']}」{why}。", parent=self.app.root)
+        values = {k: v.get() for k, v in self.vars.items()}
+        self.bad = {k: why for k, v in values.items() if (why := conf.problem(k, v))}
+        if self.bad:
+            self.show_problems()
             return
+        changes = conf.changes(values)
         if not changes and not self.world_option.get():
             return
         mode = changes.get("@Mode", conf.raw["@Mode"])

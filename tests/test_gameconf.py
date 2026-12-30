@@ -126,6 +126,47 @@ class SettingsTest(unittest.TestCase):
         got = gameconf.parse(s.ini_text())
         self.assertEqual((got["ExpRate"], got["DeathPenalty"]), ("2.000000", "None"))
 
+    def test_wrong_value_is_shown_in_place(self):
+        """填錯時不寫檔，跳到那一頁、標紅並選取；全部改對後才存得進去。"""
+        s = make_server(self.base)
+        before = s.ini_text()
+        seen = []
+
+        def red(w) -> list:
+            return sorted(k for k, (box, label) in w.boxes.items() if str(box.cget("style")).startswith("Bad.") and label.winfo_ismapped())
+
+        def use(a) -> None:
+            a.go("settings")
+            w = a.page
+            place = {x["key"]: str(i) for i, (_, items) in enumerate(w.conf.groups) for x in items}
+            w.vars["ServerPlayerMaxNum"].set("99")
+            w.vars["ExpRate"].set("很多")
+            w.groups.selection_set(place["DeathPenalty"])  # 人在別的分類
+            a.root.update()
+            for key, good in (("ServerPlayerMaxNum", "6"), ("ExpRate", "3")):
+                w.save()
+                a.root.update()  # 左邊分類的選取事件這時才到，不能把畫面重設
+                box, label = w.boxes[key]
+                y = box.winfo_rooty() - w.canvas.winfo_rooty()
+                seen.append((w.groups.selection(), red(w), label.cget("text")[:2], a.root.focus_get() is box, 0 <= y < w.canvas.winfo_height(),
+                             box.selection_present(), w.groups.item(place[key], "tags") != "", s.ini_text() == before))
+                self.assertEqual(w.groups.selection(), (place[key],))
+                w.vars[key].set(good)
+                a.root.update()
+                self.assertEqual((red(w), key in w.bad), ([], False))
+            w.query.set("人數")  # 搜尋時就在眼前：不換頁
+            w.query.set("ExpRate")
+            w.vars["ExpRate"].set("-1")
+            w.save()
+            a.root.update()
+            self.assertEqual((w.query.get(), red(w)), ("ExpRate", ["ExpRate"]))
+            w.vars["ExpRate"].set("3")
+            w.save()
+
+        self.assertEqual(window.run(s, use), [])
+        self.assertEqual([x[1:] for x in seen], [([k], "請填", True, True, True, True, True) for k in ("ServerPlayerMaxNum", "ExpRate")])
+        self.assertEqual(gameconf.parse(s.ini_text())["ExpRate"], "3.000000")
+
 
 if __name__ == "__main__":
     unittest.main()

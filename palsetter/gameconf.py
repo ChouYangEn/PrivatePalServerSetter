@@ -101,6 +101,15 @@ class Settings:
             self.groups.append((OTHER, other))
         self.items = {i["key"]: i for _, items in self.groups for i in items}
 
+    def problem(self, key: str, value: str) -> str:
+        """這個值不能用的原因；可以用（或沒有改過）就是空字串。"""
+        if value.strip() != display(self.raw[key]):
+            try:
+                to_raw(value, self.like[key], self.items[key])
+            except ValueError as e:
+                return str(e)
+        return ""
+
     def changes(self, values: dict[str, str]) -> dict[str, str]:
         """畫面上的值和目前設定不同的部分 {名稱: 原始值}。有不合理的值就丟 ValueError(名稱, 原因)。"""
         out = {}
