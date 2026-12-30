@@ -148,7 +148,7 @@ class SettingsTest(unittest.TestCase):
                 a.root.update()  # 左邊分類的選取事件這時才到，不能把畫面重設
                 box, label = w.boxes[key]
                 y = box.winfo_rooty() - w.canvas.winfo_rooty()
-                seen.append((w.groups.selection(), red(w), label.cget("text")[:2], a.root.focus_get() is box, 0 <= y < w.canvas.winfo_height(),
+                seen.append((w.groups.selection(), red(w), label.cget("text")[:2], a.root.focus_lastfor() is box, 0 <= y < w.canvas.winfo_height(),
                              box.selection_present(), w.groups.item(place[key], "tags") != "", s.ini_text() == before))
                 self.assertEqual(w.groups.selection(), (place[key],))
                 w.vars[key].set(good)
