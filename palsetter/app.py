@@ -7,11 +7,12 @@ import time
 import tkinter as tk
 import traceback
 import webbrowser
+from contextlib import nullcontext
 from pathlib import Path
 from tkinter import messagebox, ttk
 from typing import Callable
 
-from . import REPO_URL, __version__, core, pages, theme
+from . import REPO_URL, __version__, core, pages, theme, updates
 from .mods_ui import ModsPage
 from .settings_ui import SettingsPage, readable
 
@@ -36,6 +37,10 @@ class App:
         self.running = False
         self.address = self.public_ip = self.net_note = ""
         self.net_ok = True
+        self.outdated: bool | None = None  # 帕魯伺服器有沒有新版；None 是還不知道
+        self.release: updates.Release | None = None  # 本工具的新版
+        self.steam = threading.Lock()  # SteamCMD 一次只能跑一個
+        self.checked: tuple[float, bool | updates.Unknown] | None = None  # 上次問 Steam 的時間與結果
         self.root = root = tk.Tk()
         root.report_callback_exception = lambda *e: log_error("".join(traceback.format_exception(*e)))
         self.scale = max(1.0, root.winfo_fpixels("1i") / 96)  # Windows 的顯示縮放；字會自己放大，寬度要跟著算
@@ -79,6 +84,7 @@ class App:
             b.pack(fill="x", padx=px(10), pady=px(1))
             self.nav[name] = b
         ttk.Label(side, text=f"v{__version__}", style="Side.Dim.TLabel").pack(side="bottom", anchor="w", padx=px(24), pady=(0, px(16)))
+        self.upgrade = ttk.Button(side, style="Accent.TButton", command=self.self_update)  # 有新版才顯示
         self.side_state = ttk.Label(side, style="Side.Dim.TLabel")
         self.side_state.pack(side="bottom", anchor="w", padx=px(24), pady=(0, px(2)))
 
@@ -88,7 +94,7 @@ class App:
             if w:
                 w.destroy()
         self.home = self.page = None
-        self.buttons.clear()
+        self.buttons = [self.upgrade]
         self.side.pack_forget()
         self.body.pack_forget()
         if self.server.installed:
@@ -144,6 +150,7 @@ class App:
             self.root.after(1500, finish)
         else:
             self.root.after(100, self.poll)
+            self.root.after(1500, self.watch_updates)
         self.root.mainloop()
 
     def px(self, n: int) -> int:
@@ -224,10 +231,14 @@ class App:
                         step()
                         continue
                     name, *args = step
-                    if core.run_command(core.script_command(name, base, *args), lambda s: self.ui(self.say, s)):
-                        ok = False
-                        break
-            except (OSError, ValueError) as e:
+                    steam = name == "setup.ps1" or "update" in args
+                    with self.steam if steam else nullcontext():
+                        if steam:
+                            self.checked = None
+                        if core.run_command(core.script_command(name, base, *args), lambda s: self.ui(self.say, s)):
+                            ok = False
+                            break
+            except (OSError, ValueError, updates.Unknown) as e:
                 ok = False
                 self.log_error(traceback.format_exc())
                 self.ui(self.say, f"!! 沒有完成：{e}")
@@ -252,6 +263,11 @@ class App:
         if self.page and self.page is not self.home:
             self.page.update_state()
         self.side_state.configure(text="●  伺服器執行中" if self.running else "●  伺服器已關閉", foreground=theme.GREEN if self.running else theme.GREY)
+        if self.release and not self.upgrade.winfo_manager():
+            self.upgrade.configure(text=f"更新到 {self.release.version}")
+            self.upgrade.pack(side="bottom", fill="x", padx=self.px(16), pady=(0, self.px(12)))
+        elif not self.release:
+            self.upgrade.pack_forget()
 
     def poll(self) -> None:
         """每 5 秒查一次伺服器與網路狀態。"""
@@ -278,10 +294,99 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    # ---- 新版本
+    def server_outdated(self, server: core.Server) -> bool:
+        """問 Steam 伺服器有沒有新版（在背景執行緒呼叫）；兩分鐘內問過就用上次的結果，沒有網路時才不會一直等。"""
+        with self.steam:
+            if not self.checked or time.monotonic() - self.checked[0] > 120:
+                try:
+                    result: bool | updates.Unknown = updates.server_outdated(server)
+                except updates.Unknown as e:
+                    result = e
+                self.checked = time.monotonic(), result
+            result = self.checked[1]
+        if isinstance(result, updates.Unknown):
+            raise result
+        return result
+
+    def watch_updates(self) -> None:
+        """每小時看一次有沒有新版本；只提醒，不會自己更新或關服。"""
+        server = self.server
+
+        def work() -> None:
+            try:
+                release = updates.new_release()
+            except updates.Unknown:
+                release = self.release  # 沒有網路：維持原樣
+            outdated = None
+            if server.installed:
+                try:
+                    outdated = self.server_outdated(server)
+                except updates.Unknown:
+                    pass
+            self.ui(show, release, outdated)
+
+        def show(release: updates.Release | None, outdated: bool | None) -> None:
+            self.release = release
+            if outdated is not None and not self.busy and server is self.server:
+                if outdated and not self.outdated:
+                    self.say("!! 帕魯伺服器有新版。朋友的遊戲更新後會連不進來，方便時請按「有新版，請更新」。")
+                self.outdated = outdated
+            self.refresh()
+            self.root.after(3600_000, self.watch_updates)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def self_update(self) -> None:
+        """更新本工具：下載、核對、執行安裝檔，裝完會重新開啟。"""
+        release = self.release
+        if not release or self.busy:
+            return
+        if not updates.can_self_update():
+            webbrowser.open(REPO_URL + "/releases/latest")
+            return
+        if not messagebox.askokcancel(self.title, f"要更新到 {release.version} 嗎？（目前是 {__version__}）\n\n"
+                                      "下載後這個視窗會關閉，請在 Windows 的確認視窗按「是」，裝完會自動重新開啟。\n\n"
+                                      "伺服器、世界、設定與備份都不受影響；開著的伺服器也不會關。", parent=self.root):
+            return
+        found: list[Path] = []
+        last = [0]
+
+        def progress(percent: int) -> None:
+            if percent >= last[0] + 25:
+                last[0] = percent
+                self.ui(self.say, f"   {percent}%")
+
+        def finish(ok: bool) -> None:
+            if ok and found:
+                try:
+                    updates.install(found[0])
+                except OSError as e:
+                    self.say(f"!! 安裝檔沒有執行：{e}")
+                    return
+                self.root.destroy()
+
+        self.job([lambda: self.ui(self.say, f"==> 下載 {release.version} 版"), lambda: found.append(updates.download(release, progress))], finish)
+
+    def check_self(self) -> None:
+        """工具頁的「檢查新版本」。"""
+        def look() -> None:
+            self.release = updates.new_release()
+
+        def finish(ok: bool) -> None:
+            if not ok:
+                self.say(f"   也可以自己到這裡看：{REPO_URL}/releases")
+            elif self.release:
+                self.self_update()
+            else:
+                self.say(f"已經是最新版（{__version__}）。")
+
+        self.job([lambda: self.ui(self.say, "==> 檢查這個程式的新版本"), look], finish)
+
     # ---- 按鈕
     def toggle(self) -> None:
         if not self.running:
-            self.job([["palctl.ps1", "start"]])
+            self.start_server()
             return
         if messagebox.askokcancel(self.title, "要關服嗎？線上的玩家會斷線。\n\n"
                                   "伺服器會定時自動存檔。想確定存到最新進度，可以先在遊戲聊天欄輸入：\n"
@@ -291,13 +396,52 @@ class App:
                 steps.append(["backup.ps1"])
             self.job(steps)
 
+    def start_server(self) -> None:
+        """開服前先和 Steam 比對版本，免得朋友因為版本不符連不進來。"""
+        found: list[bool] = []
+
+        def look() -> None:
+            try:
+                found.append(self.server_outdated(self.server))
+            except updates.Unknown as e:  # 查不到不能擋住開服
+                self.ui(self.say, f"   查不到最新版（{e}），直接開服。")
+
+        def finish(_: bool) -> None:
+            steps = [["palctl.ps1", "start"]]
+            if found:
+                self.outdated = found[0]
+                if not found[0]:
+                    self.say("   已經是最新版。")
+                else:
+                    answer = messagebox.askyesnocancel(
+                        self.title, "帕魯伺服器有新版，要先更新再開服嗎？\n\n遊戲會自動更新，版本不同就連不進來，所以建議更新。"
+                        "\n\n「是」：備份世界 → 更新 → 開服\n「否」：先用目前的版本開服", parent=self.root)
+                    if answer is None:
+                        self.say("   還沒有開服。")
+                        self.refresh()
+                        return
+                    if answer:
+                        self.update_steps(steps)
+                        return
+            self.job(steps)
+
+        self.job([lambda: self.ui(self.say, "==> 檢查伺服器版本"), look], finish)
+
+    def update_steps(self, then: list) -> None:
+        def updated() -> None:
+            self.outdated = False
+
+        self.job([["palctl.ps1", "update"], updated, *then], show_download=True)
+
     def backup(self) -> None:
         self.job([["backup.ps1"]])
 
     def update_server(self) -> None:
-        note = "會先關服，線上的玩家會斷線。\n" if self.running else ""
+        note = "伺服器會先關閉，線上的玩家會斷線；更新完自動重新開服。\n" if self.running else ""
+        if self.outdated is False:
+            note = "上次檢查時已經是最新版，再更新一次會檢查並修復檔案。\n\n" + note
         if messagebox.askokcancel(self.title, f"{note}更新前會先備份，再從 Steam 下載最新版伺服器。要開始嗎？", parent=self.root):
-            self.job([["palctl.ps1", "update"]], show_download=True)
+            self.update_steps([["palctl.ps1", "start"]] if self.running else [])
 
     def open_tailscale(self) -> None:
         exe = core.tailscale_exe()

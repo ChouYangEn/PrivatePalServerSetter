@@ -30,6 +30,8 @@
 | 安裝、更新伺服器 | Steam | SteamCMD 與帕魯伺服器 |
 | 安裝 | download.microsoft.com、aka.ms | DirectX、VC++ 執行元件；執行前會確認微軟的數位簽章 |
 | 安裝 | winget 的來源、Tailscale | 安裝 Tailscale |
+| 開服前、主視窗開著時每小時 | Steam | 比對帕魯伺服器的版本 |
+| 主視窗開著時每小時 | api.github.com | 看本工具有沒有新版；按下更新才會從 github.com 下載，並核對 GitHub 公布的 SHA-256 |
 | 公開 port 模式、環境檢查 | api.ipify.org | 查自己的公網 IP |
 
 本工具不收集任何資料，也沒有自己的伺服器。帕魯伺服器與 Tailscale 自己的連線依它們的條款。

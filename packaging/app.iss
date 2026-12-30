@@ -39,7 +39,7 @@ zhtw.FinishedLabel=安裝完成。%n%n第一次開啟時按「開始安裝」，
 
 [CustomMessages]
 zhtw.LaunchApp=開啟帕魯私人伺服器
-zhtw.UninstallNote=這會移除本工具與它建立的防火牆規則。%n%n伺服器、世界存檔與備份都會保留。要連伺服器一起刪除，請先取消，在主視窗選「更多 → 移除伺服器」。
+zhtw.UninstallNote=這會移除本工具與它建立的防火牆規則。%n%n伺服器、世界存檔與備份都會保留。要連伺服器一起刪除，請先取消，在主視窗按「工具 → 移除伺服器」。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -58,6 +58,8 @@ Name: "{autodesktop}\帕魯私人伺服器"; Filename: "{app}\python\pythonw.exe
 [Run]
 ; 不沿用安裝程式的系統管理員權限：主視窗和伺服器都以一般權限執行
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; WorkingDir: "{app}\app"; Description: "{cm:LaunchApp}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+; 主視窗的「更新」用 /SILENT /RELAUNCH=1 執行這個安裝檔，裝完自動重新開啟
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.pyw"""; WorkingDir: "{app}\app"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\app\scripts\admin.ps1"" -Action firewall-off"; Flags: runhidden waituntilterminated; RunOnceId: "FirewallOff"
@@ -67,6 +69,11 @@ Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\python"
 
 [Code]
+function Relaunch(): Boolean;
+begin
+  Result := WizardSilent() and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := UninstallSilent() or (MsgBox(CustomMessage('UninstallNote'), mbInformation, MB_OKCANCEL) = IDOK);

@@ -12,6 +12,7 @@
 | `palsetter/widgets.py` | 共用元件：主視覺、可以點的卡片、頁首 |
 | `palsetter/theme.py` | 外觀：顏色、字型、圖示、ttk 樣式 |
 | `palsetter/core.py` | 視窗背後的邏輯：路徑、狀態、呼叫腳本；不碰介面，可單獨測試 |
+| `palsetter/updates.py` | 檢查新版本：伺服器問 Steam，本工具問 GitHub；不碰介面 |
 | `palsetter/settings_ui.py` | 「伺服器設定」頁 |
 | `palsetter/mods_ui.py`、`mods.py` | 「模組」頁，以及讀寫 `PalModSettings.ini`、`Info.json` |
 | `palsetter/gameconf.py` | 讀寫 `PalWorldSettings.ini`；不碰介面，可單獨測試 |

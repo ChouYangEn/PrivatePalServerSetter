@@ -163,7 +163,7 @@ def backup_label(p: Path) -> str:
 
 
 # ---- 狀態
-def _output(args: list[str], timeout: float = 10) -> str:
+def output(args: list[str], timeout: float = 10) -> str:
     try:
         r = subprocess.run(args, capture_output=True, timeout=timeout, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
         return r.stdout.decode("utf-8", "replace")
@@ -176,7 +176,7 @@ def parse_tasklist(text: str) -> bool:
 
 
 def server_running() -> bool:
-    return parse_tasklist(_output(["tasklist", "/NH", "/FO", "CSV"]))
+    return parse_tasklist(output(["tasklist", "/NH", "/FO", "CSV"]))
 
 
 def tailscale_exe() -> str | None:
@@ -200,7 +200,7 @@ def parse_tailscale(text: str) -> str:
 
 def tailscale_ip() -> str:
     exe = tailscale_exe()
-    return parse_tailscale(_output([exe, "status", "--json"])) if exe else ""
+    return parse_tailscale(output([exe, "status", "--json"])) if exe else ""
 
 
 def public_ip() -> str:

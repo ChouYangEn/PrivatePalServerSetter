@@ -197,6 +197,7 @@ class Theme:
             st.map(f"{name}TButton", foreground=[("disabled", FAINT)], background=[])
         st.configure("Tile.TButton", padding=(px(8), px(10)))
         st.layout("Tile.TButton", st.layout("TButton"))
+        st.configure("New.Tile.TButton", foreground=AMBER)
 
         # 圖示按鈕與側邊選單
         n = 30

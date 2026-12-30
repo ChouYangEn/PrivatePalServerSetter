@@ -62,6 +62,10 @@ jobs:
           Run restore.ps1 @('-Zip', (Get-ChildItem "$env:TEMP\bk\*.zip")[0].FullName)
           $env:PYTHONUTF8 = '1'
           $failed = 0
+          python -m tests.e2e current; $failed += $LASTEXITCODE     # 版本檢查：剛裝好是最新版 → 假裝是舊版 → 更新 → 又是最新版
+          python -m tests.e2e old; $failed += $LASTEXITCODE
+          Run palctl.ps1 @('update')
+          python -m tests.e2e current; $failed += $LASTEXITCODE
           foreach ($step in 'save', 'swap', 'off') {     # 改設定與模組 → 開服 → 問伺服器是不是真的生效
             python -m tests.e2e $step; $failed += $LASTEXITCODE
             Run palctl.ps1 @('start')

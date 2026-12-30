@@ -162,6 +162,7 @@ class HomePage(Page):
             actions.columnconfigure(i, weight=1, uniform="a")
             b = app.button(actions, f"  {text}", command, style="Tile.TButton", image=self.th.icon(icon, 17, theme.ACCENT), compound="left")
             b.grid(row=0, column=i, sticky="we", padx=(px(3 * i), px(3 * (3 - i))))
+        self.update_button = b
         log = self.log_card(f, "開服、備份等動作的結果會顯示在這裡。")
         log.grid(row=2, column=0, columnspan=3, sticky="nsew")
         self.last = ttk.Label(log, style="Card.Dim.TLabel")
@@ -186,6 +187,8 @@ class HomePage(Page):
         for key in ("ServerPassword", "AdminPassword"):
             value = app.server.quoted(key)
             self.values[key].set((value if key in self.shown else "●" * min(len(value), 10)) or "（沒有密碼）")
+        self.update_button.configure(text="  有新版，請更新" if app.outdated else "  更新伺服器", style="New.Tile.TButton" if app.outdated else "Tile.TButton",
+                                     image=self.th.icon("refresh-cw", 17, theme.AMBER if app.outdated else theme.ACCENT))
         files = app.server.backups()
         self.last.configure(text=f"最近備份　{core.backup_label(files[0])}" if files else "還沒有備份")
 
@@ -323,7 +326,7 @@ class ToolsPage(Page):
                 ("log-in", "登入 Tailscale", "開啟 Tailscale，用瀏覽器登入", app.open_tailscale, theme.ACCENT),
                 ("folder-open", "開啟伺服器資料夾", str(app.server.base), lambda: app.open_folder(app.server.base), theme.ACCENT),
                 ("book-open", "使用說明", "教學與疑難排解", lambda: webbrowser.open(REPO_URL + "#readme"), theme.ACCENT),
-                ("download", "檢查新版本", "開啟下載頁", lambda: webbrowser.open(REPO_URL + "/releases"), theme.ACCENT),
+                ("download", "檢查新版本", "這個程式自己的更新", app.check_self, theme.ACCENT),
                 ("trash-2", "移除伺服器", "先備份世界，再刪除伺服器與防火牆規則", app.remove, theme.RED))):
             f.columnconfigure(i % 2, weight=1, uniform="t")
             t = Tile(f, self.th, icon, title, note, command, color)

@@ -3,6 +3,8 @@
   python -m tests.e2e save     用本工具改幾項設定並打開 REST API（要先關服）
   python -m tests.e2e verify   開服後問伺服器現在生效的設定，確認和存的一樣；再確認啟用的測試模組（而且只有它）有被裝進去
   python -m tests.e2e swap     停用原本的測試模組、改啟用另一個（要先關服）；再開服並 verify，確認舊的有被清掉
+  python -m tests.e2e current  和 Steam 比對版本，應該是最新版
+  python -m tests.e2e old      假裝裝的是舊版，確認查得出來；再執行 palctl.ps1 update，然後 current
   python -m tests.e2e off      取消「使用模組」；再開服並 verify，確認全部清掉
 """
 import base64
@@ -13,7 +15,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from palsetter import core, gameconf, mods
+from palsetter import core, gameconf, mods, updates
 
 WANT = {"ExpRate": "2.5", "DeathPenalty": "None", "BaseCampWorkerMaxNum": "20", "ServerName": "帕魯 e2e", "bEnableFastTravel": "False"}
 server = core.Server(core.load_base())
@@ -50,6 +52,18 @@ def off() -> None:
     mods.Mods(server).save(False, ["E2EOff"])
 
 
+def current(want: bool = False) -> None:
+    mine, latest, outdated = updates.local_build(server), updates.steam_build(server), updates.server_outdated(server)
+    say("notice" if outdated is want else "error", f"組建編號：這台 {mine}，Steam {latest}，需要更新：{outdated}")
+    sys.exit(outdated is not want)
+
+
+def old() -> None:
+    f = server.root / "steamapps" / f"appmanifest_{updates.STEAM_APP}.acf"
+    f.write_text(f.read_text(encoding="utf-8").replace(f'"{updates.local_build(server)}"', '"1"'), encoding="utf-8")
+    current(True)
+
+
 def verify() -> None:
     auth = base64.b64encode(f"admin:{server.quoted('AdminPassword')}".encode()).decode()
     req = urllib.request.Request("http://127.0.0.1:8212/v1/api/settings", headers={"Authorization": f"Basic {auth}"})
@@ -80,4 +94,4 @@ def verify() -> None:
 
 
 if __name__ == "__main__":
-    {"save": save, "swap": swap, "off": off, "verify": verify}[sys.argv[1]]()
+    {"save": save, "swap": swap, "off": off, "current": current, "old": old, "verify": verify}[sys.argv[1]]()
